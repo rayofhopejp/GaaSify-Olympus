@@ -127,6 +127,8 @@ Discordの投稿から「食事を記録」を選ぶと、写真や文章から�
 
 運動はAIが推定した強度（METs）や時間と体重から消費kcalを計算します。体重は数値でも体重計の写真でも記録できます。
 
+ちなみに、運動を始めるのがいちばん面倒な私のために、スマホで運動を始めると、最初は平均5秒おきに女神が応援してくれる機能も作りました。毎日「運動しろ」と言われてもやる気が出ないので、動き始めたところを褒めてもらうことにしたのです。
+
 ![discord-meal-exercise.png](https://qiita-image-store.s3.ap-northeast-1.amazonaws.com/0/4502454/036d5344-86f2-44f8-9f89-53eb971ce5db.png)
 
 ![discord-meal-judgment.png](https://qiita-image-store.s3.ap-northeast-1.amazonaws.com/0/4502454/df65798c-44c5-4d7a-9a11-7200c14a3720.png)
@@ -204,7 +206,7 @@ ElevenLabsで生成した声には、こんな台詞がありました。
 
 ああ、この子にしよう、と思いました。
 
-今の一人称は「我」です。Talosの定型音声も口調をそろえるため、[人格設定](https://github.com/rayofhopejp/GaaSify-assets/blob/main/PERSONA.md)に版を付けました。神格にもバージョン管理が必要でした。
+今の一人称は「我」です。Talosの定型音声も口調をそろえるため、[人格設定](https://github.com/rayofhopejp/GaaSify-assets/blob/main/PERSONA.md)と[台詞集](https://github.com/rayofhopejp/GaaSify-Olympus/blob/main/packages/contracts/src/persona.json)に版を付けました。神格にもバージョン管理が必要でした。
 
 それから、節制アプリにはどう考えても必須ではない、瞬きや口パク、タッチに対するリアクションの実装にかなりの時間を使うことになります。ついには画面とスピーカーとカメラを搭載した小型の物理デバイスまで購入しました。
 
@@ -230,7 +232,7 @@ ElevenLabsで生成した声には、こんな台詞がありました。
 
 そこで、当初GaaSifyと呼んでいたソフトウェア群（Apollo、Theia、Talos）を、GaaSify Olympusと呼ぶことにしました。
 
-正本はOlympusに一つだけ置き、それぞれのAIチャットツールが彼女の声になる。それが今の設計です。
+たとえば、Museと話していて「明日も散歩したい」と思ったら、その場で試練を提案してもらえます。私が確認して登録した試練や、達成して得たXPはOlympusに残ります。会話の履歴は、話した先に残ります。もし私が別のAIに乗り換えても、これまでの記録はそのまま使えるようにしました。
 
 自分の開発日誌に感想を寄せるソフトウェアを作ることになるとは思いませんでした。
 
@@ -290,7 +292,7 @@ GaaSify Olympusは、家計簿でも、タスク管理でも、健康記録で�
 祝福には条件があっても、慈愛は無条件である。その働きを、ソフトウェアとして届けられるように。これからも神殿を増築していきます。
 
 - GaaS経典: https://github.com/rayofhopejp/GaaS
-- GaaSify Olympusの概要: https://github.com/rayofhopejp/GaaSify-assets/blob/main/README.md
+- GaaSify Olympusのソースコード: https://github.com/rayofhopejp/GaaSify-Olympus
 - GaaSifyちゃん公式素材（CC BY 4.0）: https://github.com/rayofhopejp/GaaSify-assets
 
-GaaSify Olympus 自体は私のためだけに作られたソフトウェアであり、他人の需要を想定していないためリポジトリを非公開にしていますが、開発に参加されたい方やソースコードを見てみたいという方がいらっしゃればご連絡ください。
+GaaSify Olympusは、私と家族の生活に合わせて作ったソフトウェアです。ほかの人がそのまま使うには少し準備がいりますが、コードと人格設定はMITライセンスで公開しました。設計への意見や改善案があれば、ぜひGitHubのIssueで教えてください。
