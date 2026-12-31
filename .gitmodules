@@ -1,0 +1,3 @@
+[submodule "assets/gaasify-assets"]
+	path = assets/gaasify-assets
+	url = https://github.com/rayofhopejp/GaaSify-assets.git

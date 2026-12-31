@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gaasify.local/schemas/v1/ai-output.json",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "verdict": {
+      "enum": [
+        "match",
+        "no_match",
+        "abstain"
+      ]
+    },
+    "proposedSeverity": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "reasonCode": {
+      "enum": [
+        "condition_met",
+        "condition_not_met",
+        "insufficient_evidence"
+      ]
+    },
+    "evidenceRefs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "maxItems": 10
+    }
+  },
+  "required": [
+    "verdict",
+    "proposedSeverity",
+    "reasonCode",
+    "evidenceRefs"
+  ]
+}

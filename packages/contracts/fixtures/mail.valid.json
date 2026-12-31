@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "1.0",
+  "eventId": "mail-event-1",
+  "type": "mail.fact_extracted",
+  "source": "gmail.poll",
+  "subjectId": "owner",
+  "deviceId": "gmail",
+  "occurredAt": "2026-12-27T03:00:00.000Z",
+  "configVersion": 1,
+  "correlationId": "local-session",
+  "payload": {
+    "mailRef": "opaque-mail-reference",
+    "extractorVersion": "synthetic-order-v1",
+    "mailRuleId": "amazon-total",
+    "amountJPY": 3000
+  }
+}

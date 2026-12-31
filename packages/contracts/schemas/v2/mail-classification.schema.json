@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gaasify.local/schemas/v2/mail-classification.json",
+  "type": "object",
+  "properties": {
+    "voice": {
+      "enum": [
+        "record",
+        "resolve",
+        "reflect",
+        "hold",
+        "silent"
+      ]
+    },
+    "verdict": {
+      "enum": [
+        "match",
+        "no_match",
+        "abstain"
+      ]
+    },
+    "reasonCode": {
+      "enum": [
+        "matched",
+        "not_transaction",
+        "insufficient_evidence"
+      ]
+    },
+    "matches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ruleId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "sourceKind": { "enum": ["order", "card", null] },
+          "merchant": { "type": ["string", "null"], "minLength": 1, "maxLength": 60 },
+          "transactionTime": {
+            "anyOf": [{ "type": "string", "maxLength": 40 }, { "type": "null" }]
+          },
+          "amountJPY": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "foreignAmount": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "currency": {
+                    "enum": ["USD", "EUR", "GBP", "CAD", "AUD", "NZD", "HKD", "SGD", "CHF", "CNY", "TWD", "THB", "KRW"]
+                  },
+                  "minorUnits": { "type": "integer", "minimum": 0, "maximum": 100000000000 }
+                },
+                "required": ["currency", "minorUnits"],
+                "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
+          },
+          "evidence": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "restaurant": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 48
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ruleId",
+          "amountJPY",
+          "foreignAmount",
+          "evidence",
+          "restaurant"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 10
+    }
+  },
+  "required": [
+    "voice",
+    "verdict",
+    "reasonCode",
+    "matches"
+  ],
+  "additionalProperties": false
+}

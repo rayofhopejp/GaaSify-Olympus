@@ -1,0 +1,19 @@
+{
+  "name": "@gaasify/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./chronicle": "./src/chronicle.ts",
+    "./chat-edit": "./src/chat-edit.ts",
+    "./quest": "./src/quest.ts",
+    "./workout": "./src/workout.ts",
+    "./bot": "./src/bot.ts",
+    "./expressions": "./src/expressions.ts",
+    "./persona": "./src/persona.ts"
+  },
+  "dependencies": {
+    "ajv": "8.21.0"
+  }
+}

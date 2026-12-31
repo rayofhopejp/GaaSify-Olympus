@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gaasify.local/schemas/v1/config.json",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "ownerId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "monitoringEnabled": {
+      "type": "boolean"
+    },
+    "notificationsEnabled": {
+      "type": "boolean"
+    },
+    "actions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "mode": {
+          "enum": [
+            "manual",
+            "automatic"
+          ]
+        },
+        "maximumSeverity": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "cooldownMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400000
+        },
+        "dailyLimit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "consentVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "enabled",
+        "mode",
+        "maximumSeverity",
+        "cooldownMs",
+        "dailyLimit",
+        "consentVersion"
+      ]
+    },
+    "mailRules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "sender": {
+            "type": "string",
+            "pattern": "^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$",
+            "maxLength": 254
+          },
+          "subjectIncludes": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "allowedFields": {
+            "type": "array",
+            "items": {
+              "const": "amountJPY"
+            },
+            "uniqueItems": true,
+            "minItems": 1,
+            "maxItems": 1
+          },
+          "minimumAmountJPY": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000
+          },
+          "severity": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "id",
+          "enabled",
+          "sender",
+          "subjectIncludes",
+          "allowedFields",
+          "minimumAmountJPY",
+          "severity"
+        ]
+      },
+      "maxItems": 20
+    },
+    "appRules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "selectionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "thresholdSeconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 86400
+          },
+          "severity": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "id",
+          "enabled",
+          "selectionId",
+          "thresholdSeconds",
+          "severity"
+        ]
+      },
+      "maxItems": 20
+    },
+    "liveness": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "staleAfterMs": {
+          "type": "integer",
+          "minimum": 60000,
+          "maximum": 604800000
+        },
+        "repeatEveryMs": {
+          "type": "integer",
+          "minimum": 60000,
+          "maximum": 604800000
+        }
+      },
+      "required": [
+        "staleAfterMs",
+        "repeatEveryMs"
+      ]
+    }
+  },
+  "required": [
+    "ownerId",
+    "version",
+    "monitoringEnabled",
+    "notificationsEnabled",
+    "actions",
+    "mailRules",
+    "appRules",
+    "liveness"
+  ]
+}

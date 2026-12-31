@@ -1,0 +1,52 @@
+{
+  "name": "gaasify",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "infra"
+  ],
+  "engines": {
+    "node": ">=22.22.0 <23"
+  },
+  "scripts": {
+    "assets:fetch": "node scripts/assets.mjs --fetch",
+    "assets:check": "node scripts/assets.mjs",
+    "typecheck": "npm run assets:check && tsc --noEmit",
+    "test": "node --import tsx tests/run.ts",
+    "check": "npm run typecheck && npm test",
+    "chronicle:post": "node --import tsx scripts/chronicle.ts",
+    "demo": "node --import tsx services/bot/src/demo.ts",
+    "estimate:mac": "node --import tsx scripts/estimate-mac.ts",
+    "build:bot": "npm run assets:check && esbuild services/bot/src/handlers.ts --bundle --platform=node --target=node22 --format=cjs --external:sharp --outfile=.build/bot/handlers.js && node scripts/bundle-sharp.mjs && node --import tsx scripts/build-portraits.mjs bot",
+    "build:theia": "npm run assets:check && node scripts/build-theia.mjs && node scripts/bundle-sharp.mjs theia && node --import tsx scripts/build-portraits.mjs theia",
+    "synth": "npm run build:bot && npm run build:theia && node --import tsx scripts/synth.ts",
+    "build:talos": "npm run assets:check && node --import tsx scripts/talos-preview.ts --build",
+    "talos:mock": "node --import tsx scripts/talos-mock.ts --client",
+    "talos:preview": "npm run assets:check && node --import tsx scripts/talos-preview.ts",
+    "talos:live": "npm run assets:check && node --import tsx scripts/talos-preview.ts --live",
+    "theia:preview": "npm run build:theia && node --import tsx scripts/theia-preview.ts",
+    "demo:bot": "node --import tsx services/bot/src/demo.ts",
+    "register:discord": "node --import tsx scripts/register-discord.ts",
+    "pretest": "npm run build:bot && npm run build:theia",
+    "demo:legacy": "node --import tsx services/backend/src/demo.ts"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "8.10.166",
+    "@types/html-to-text": "9.0.4",
+    "@types/node": "22.20.8",
+    "aws-cdk": "2.1152.0",
+    "esbuild": "0.27.4",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "3.1197.0",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "react": "19.2.4",
+    "react-dom": "19.2.4"
+  }
+}

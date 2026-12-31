@@ -1,0 +1,117 @@
+{
+  "observedAt": "2026-12-27",
+  "publishedAt": "2026-12-24T17:23:08Z",
+  "currency": "USD",
+  "sources": {
+    "host": "https://b0.p.awsstatic.com/pricing/2.0/meteredUnitMaps/ec2/USD/current/dedicatedhost-ondemand.json",
+    "ebs": "https://b0.p.awsstatic.com/pricing/2.0/meteredUnitMaps/ec2/USD/current/ebs.json"
+  },
+  "regions": [
+    {
+      "region": "us-east-1",
+      "label": "US East (N. Virginia)",
+      "hosts": {
+        "mac-m3ultra": {
+          "usdPerHostHour": 12.5,
+          "rateCode": "6J2UY6UW69BHXQNQ.JRTCKXETXF.6YS6EN2CT7"
+        },
+        "mac2-m1ultra": {
+          "usdPerHostHour": 5.0,
+          "rateCode": "EA95TXRKRYDRC3N5.JRTCKXETXF.6YS6EN2CT7"
+        },
+        "mac2-m2": {
+          "usdPerHostHour": 0.878,
+          "rateCode": "FSSPDFFURC6QU4KU.JRTCKXETXF.6YS6EN2CT7"
+        },
+        "mac-m4": {
+          "usdPerHostHour": 1.23,
+          "rateCode": "J55GDGNX36ANHZ9M.JRTCKXETXF.6YS6EN2CT7"
+        },
+        "mac2-m2pro": {
+          "usdPerHostHour": 1.56,
+          "rateCode": "KPV8DP6YRM492QZT.JRTCKXETXF.6YS6EN2CT7"
+        },
+        "mac1": {
+          "usdPerHostHour": 1.083,
+          "rateCode": "MQBARYMM69JEH2F7.JRTCKXETXF.6YS6EN2CT7"
+        },
+        "mac-m4pro": {
+          "usdPerHostHour": 1.97,
+          "rateCode": "QCVJQ8WS4YT5ZP5U.JRTCKXETXF.6YS6EN2CT7"
+        },
+        "mac-m4max": {
+          "usdPerHostHour": 6.25,
+          "rateCode": "UKMYK5WUDUDA367S.JRTCKXETXF.6YS6EN2CT7"
+        },
+        "mac2": {
+          "usdPerHostHour": 0.65,
+          "rateCode": "V6UR2G74QTABQPH7.JRTCKXETXF.6YS6EN2CT7"
+        }
+      },
+      "gp3UsdPerGBMonth": 0.08,
+      "gp3RateCode": "JG3KUJMBRGHV3N8G.JRTCKXETXF.6YS6EN2CT7",
+      "snapshotUsdPerGBMonth": 0.05,
+      "snapshotRateCode": "7U7TWP44UP36AT3R.JRTCKXETXF.6YS6EN2CT7"
+    },
+    {
+      "region": "us-west-2",
+      "label": "US West (Oregon)",
+      "hosts": {
+        "mac-m4": {
+          "usdPerHostHour": 1.23,
+          "rateCode": "3VFBV5EETHJS8PAV.JRTCKXETXF.6YS6EN2CT7"
+        },
+        "mac2-m2": {
+          "usdPerHostHour": 0.878,
+          "rateCode": "69FJPFBT74QA72EC.JRTCKXETXF.6YS6EN2CT7"
+        },
+        "mac-m3ultra": {
+          "usdPerHostHour": 12.5,
+          "rateCode": "6W9VBJQ6565HF2JQ.JRTCKXETXF.6YS6EN2CT7"
+        },
+        "mac2-m2pro": {
+          "usdPerHostHour": 1.56,
+          "rateCode": "J6HX8VYJPKCEHS2M.JRTCKXETXF.6YS6EN2CT7"
+        },
+        "mac1": {
+          "usdPerHostHour": 1.083,
+          "rateCode": "K4XF5JUJ8TGBXM6Y.JRTCKXETXF.6YS6EN2CT7"
+        },
+        "mac2-m1ultra": {
+          "usdPerHostHour": 5.0,
+          "rateCode": "RMUSB3K6EX8JJJ52.JRTCKXETXF.6YS6EN2CT7"
+        },
+        "mac-m4max": {
+          "usdPerHostHour": 6.25,
+          "rateCode": "TMSRGG2WY8SWBNNF.JRTCKXETXF.6YS6EN2CT7"
+        },
+        "mac-m4pro": {
+          "usdPerHostHour": 1.97,
+          "rateCode": "V4TPJ99TD3MMPEAF.JRTCKXETXF.6YS6EN2CT7"
+        },
+        "mac2": {
+          "usdPerHostHour": 0.65,
+          "rateCode": "XVPXG2RSWAFTBUZR.JRTCKXETXF.6YS6EN2CT7"
+        }
+      },
+      "gp3UsdPerGBMonth": 0.08,
+      "gp3RateCode": "BB8UJWJ4XPFJB95G.JRTCKXETXF.6YS6EN2CT7",
+      "snapshotUsdPerGBMonth": 0.05,
+      "snapshotRateCode": "CNYETXBBP73CTYPG.JRTCKXETXF.6YS6EN2CT7"
+    },
+    {
+      "region": "ap-northeast-1",
+      "label": "Asia Pacific (Tokyo)",
+      "hosts": {
+        "mac1": {
+          "usdPerHostHour": 1.399,
+          "rateCode": "SXMFV3CDGK9ZYAX2.JRTCKXETXF.6YS6EN2CT7"
+        }
+      },
+      "gp3UsdPerGBMonth": 0.096,
+      "gp3RateCode": "C8Y3GJZBQTH8T5JV.JRTCKXETXF.6YS6EN2CT7",
+      "snapshotUsdPerGBMonth": 0.05,
+      "snapshotRateCode": "4NHX4ZW7X52XZACJ.JRTCKXETXF.6YS6EN2CT7"
+    }
+  ]
+}

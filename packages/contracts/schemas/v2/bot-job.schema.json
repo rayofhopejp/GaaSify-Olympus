@@ -1,0 +1,371 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gaasify.local/schemas/v2/bot-job.json",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": "2.0"
+        },
+        "kind": {
+          "const": "ses-mail"
+        },
+        "messageId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{1,128}$"
+        },
+        "receivedAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "kind",
+        "messageId",
+        "receivedAt"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": "2.0"
+        },
+        "kind": {
+          "const": "command"
+        },
+        "interactionId": {
+          "type": "string",
+          "pattern": "^[0-9]{1,24}$"
+        },
+        "token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "command": {
+          "oneOf": [
+            {"type": "object", "properties": {"action": {"const": "quest-add"}, "title": {"type": "string", "minLength": 1, "maxLength": 100, "pattern": "\\S"}, "private": {"type": "boolean"}, "projectId": {"type": "string", "pattern": "^[a-f0-9]{32}$"}}, "required": ["action", "title", "private"], "additionalProperties": false},
+            {"type": "object", "properties": {"action": {"const": "quest-done"}, "id": {"type": "string", "pattern": "^[a-f0-9]{32}$"}, "report": {"type": "string", "minLength": 1, "maxLength": 1000, "pattern": "\\S"}}, "required": ["action", "id", "report"], "additionalProperties": false},
+            {"type": "object", "properties": {"action": {"const": "quest-list"}}, "required": ["action"], "additionalProperties": false},
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "enum": [
+                    "help",
+                    "settings",
+                    "status",
+                    "pause",
+                    "resume",
+                    "meal-stop"
+                  ]
+                }
+              },
+              "required": [
+                "action"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "const": "rule-add"
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,39}$"
+                },
+                "category": {
+                  "enum": [
+                    "delivery",
+                    "purchase",
+                    "payment",
+                    "custom"
+                  ]
+                },
+                "condition": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                }
+              },
+              "required": [
+                "action",
+                "id",
+                "category",
+                "condition"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "const": "rule-remove"
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,39}$"
+                }
+              },
+              "required": [
+                "action",
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "enum": [
+                    "notifications",
+                    "ai",
+                    "shortcut"
+                  ]
+                },
+                "enabled": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "action",
+                "enabled"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "const": "budget"
+                },
+                "usd": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100
+                }
+              },
+              "required": [
+                "action",
+                "usd"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "const": "fields"
+                },
+                "value": {
+                  "enum": [
+                    "amount",
+                    "category",
+                    "both"
+                  ]
+                }
+              },
+              "required": [
+                "action",
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "const": "warning-interval"
+                },
+                "hours": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 24
+                }
+              },
+              "required": [
+                "action",
+                "hours"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "const": "defense"
+                },
+                "settings": {
+                  "$ref": "https://gaasify.local/schemas/v2/defense.json"
+                }
+              },
+              "required": [
+                "action",
+                "settings"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "const": "explain"
+                },
+                "caseId": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{24}$"
+                },
+                "explanation": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000,
+                  "pattern": "\\S"
+                },
+                "submittedAt": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "action",
+                "caseId",
+                "explanation",
+                "submittedAt"
+              ]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "const": "clear-confirm"
+                },
+                "requestedAt": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "action",
+                "requestedAt"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "const": "meal-settings"
+                },
+                "kcal": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000
+                },
+                "cutoff": {
+                  "type": "string",
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+                }
+              },
+              "required": [
+                "action",
+                "kcal",
+                "cutoff"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "enum": ["meal", "exercise", "weigh-in"]
+                },
+                "messageId": {
+                  "type": "string",
+                  "pattern": "^[0-9]{1,24}$"
+                },
+                "submittedAt": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "images": {
+                  "type": "array",
+                  "minItems": 0,
+                  "maxItems": 10,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048
+                  }
+                },
+                "text": { "type": "string", "maxLength": 4000 }
+              },
+              "required": [
+                "action",
+                "messageId",
+                "submittedAt",
+                "images",
+                "text"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "action": { "const": "weight" },
+                "kg": { "type": "number", "minimum": 1, "maximum": 500 }
+              },
+              "required": ["action", "kg"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "expiresAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "kind",
+        "interactionId",
+        "token",
+        "command",
+        "expiresAt"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": "2.0"
+        },
+        "kind": {
+          "const": "shortcut"
+        },
+        "event": {
+          "$ref": "https://gaasify.local/schemas/v2/shortcut-event.json"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "kind",
+        "event"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

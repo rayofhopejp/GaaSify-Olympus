@@ -1,0 +1,18 @@
+{
+  "name": "@gaasify/adapters",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./bot": "./src/bot.ts"
+  },
+  "dependencies": {
+    "@gaasify/contracts": "0.1.0",
+    "@gaasify/domain": "0.1.0",
+    "@gaasify/ports": "0.1.0",
+    "@aws-sdk/client-dynamodb": "3.1197.0",
+    "@aws-sdk/lib-dynamodb": "3.1197.0",
+    "html-to-text": "10.0.1"
+  }
+}

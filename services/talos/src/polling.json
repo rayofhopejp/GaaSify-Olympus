@@ -1,0 +1,10 @@
+{
+  "interactiveMs": 2000,
+  "interactiveWindowMs": 10000,
+  "listeningMs": 10000,
+  "quietMs": 60000,
+  "initialRetryMs": 1000,
+  "maxRetryMs": 60000,
+  "leaseMs": 25000,
+  "announcementMs": 20000
+}

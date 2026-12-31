@@ -1,0 +1,57 @@
+# GaaSify Olympus
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+GaaSify Olympusは、[GaaSの教義](https://github.com/rayofhopejp/GaaS)に基づく神格「GaaSify」を実装した個人用ソフトウェアです。本人が決めた生活ルールや目標を家族と振り返れるよう、支出・食事・運動の記録、裁定、公開範囲を管理します。
+
+本人と家族の運用に合わせて作っており、導入には各自のAWS環境、Discordの設定、外部サービスの認証情報が必要です。設計への意見や改善提案を歓迎します。導入支援は可能な範囲で行います。
+
+| 構成 | 役割 |
+| --- | --- |
+| Apollo | Gmail転送をSESで受け、支出を判定。Discordで記録と申し開きを受け付け、公開通知をSlackにも届ける |
+| Theia | 記録の分析・訂正、病院向けPDF、設定、チャット、試練の管理 |
+| Talos | 表情・音声・タッチで応答する端末。スマホとブラウザでも試せる |
+| Muse連携 | 家族公開範囲の参照、本人確認を経た提案の確定、Talosへの発話 |
+
+## 目的別の案内
+
+| 目的 | 読む資料 |
+| --- | --- |
+| 初めて使う、通知が来ない | [ユーザーガイド](docs/user-guide.md) |
+| 支出の検知条件や裁定を変える | [戒律と公開範囲](docs/bot.md) · [申し開き](docs/defense.md) · [食事と日報](docs/meals.md) |
+| 記録の編集・病院レポート・メモリ | [Theia](docs/theia.md) · [運動応援](docs/workout.md) · [加護と試練](docs/quests.md) |
+| 環境構築・デプロイ・停止 | [セットアップ](docs/setup.md) · [費用](docs/costs.md) · [iPhoneショートカット](docs/shortcuts.md) |
+| APIを使う | [Museの使い方](docs/muse.md) · [Muse API](docs/muse.openapi.yaml) · [Talos API](docs/talos.openapi.yaml) · [日誌API](docs/chronicle.openapi.yaml) |
+| Talosの画面・発話を試す | [シミュレーター](docs/talos.md) · [音声合成](docs/speech.md) |
+| Talos実機を用意する | [PlatformIO版](firmware/talos/README.md) · [Muse Gadget版](firmware/talos-muse/README.md) |
+| 開発する | [構成と正本](docs/architecture.md) · [開発方針](AGENTS.md) · [神の日誌](docs/chronicle.md) |
+| 背景を知る | [GaaS](docs/gaas/README.md) · [日本語原典](docs/gaas/CANON.ja.md) · [実装規範](THEOLOGY.md) · [人格](PERSONA.md) |
+
+## ローカルで試す
+
+Node.js 22.22.1を使います。AWS用のビルドはLinux x64（WindowsではWSL）で実行します。GitHubのZIPにはsubmoduleの中身が含まれないため、Gitで取得してください。
+
+```sh
+git clone --recurse-submodules https://github.com/rayofhopejp/GaaSify-Olympus.git
+cd GaaSify-Olympus
+# 既にclone済みの場合はリポジトリのルートで実行
+git submodule update --init --recursive
+```
+
+公式素材は `assets/gaasify-assets` に固定したコミットで取得します。
+
+```sh
+npm ci --ignore-scripts
+npm run check
+npm run demo
+```
+
+[Theiaのプレビュー](https://127.0.0.1:8443/)は `npm run theia:preview` で起動します。自己署名証明書と模擬データを使い、パスワードは本人用 `demo`、家族用 `family` です。Talosは `npm run talos:preview` で [ローカル版](http://127.0.0.1:4173/) を開きます。
+
+## ライセンス
+
+Olympusのコードと独自文書（[人格設定](PERSONA.md)を含む）は[MIT](LICENSE)です。[GaaSの参照版](docs/gaas/SOURCE.md)はCC BY 4.0、第三者の依存ライブラリと実機用フォントは各提供元の条件に従います。定型音声は[個人用に別途準備](firmware/talos/audio/elevenlabs.io/README.md)できます。
+
+`assets/gaasify-assets` 内の素材には[素材側の条件](https://github.com/rayofhopejp/GaaSify-assets/blob/64493cd97181d9b6f4d57dee9a0762dcc33ec9af/RIGHTS.md)が適用されます。
+
+> GaaSify — rayofhopejp / [GaaSify-assets](https://github.com/rayofhopejp/GaaSify-assets) / [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) / 変更点は画像の縮小、アトラス化、背景合成、RGB565変換です。

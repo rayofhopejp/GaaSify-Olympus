@@ -1,0 +1,8 @@
+{
+  "verdict": "match",
+  "proposedSeverity": 20,
+  "reasonCode": "condition_met",
+  "evidenceRefs": [
+    "fact-1"
+  ]
+}

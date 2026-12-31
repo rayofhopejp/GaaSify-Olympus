@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gaasify.local/schemas/v2/exercise-estimate.json",
+  "type": "object",
+  "properties": {
+    "summary": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "^[^\\r\\n]+$" },
+    "minutes": { "type": ["number", "null"], "minimum": 0.1, "maximum": 1440 },
+    "mets": { "type": ["number", "null"], "minimum": 1, "maximum": 30 },
+    "score": { "type": ["integer", "null"], "minimum": 1, "maximum": 100 },
+    "message": { "type": "string", "minLength": 1, "maxLength": 600 }
+  },
+  "required": ["summary", "minutes", "mets", "score", "message"],
+  "additionalProperties": false
+}

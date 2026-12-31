@@ -1,0 +1,32 @@
+name: Talos firmware
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  firmware:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.1'
+      - run: node scripts/assets.mjs --fetch
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r firmware/talos/requirements.txt
+      - run: pio run -d firmware/talos -e v12 -e v10_v11
+      - run: python firmware/talos/test/host.py
+      - run: python firmware/talos/test/provision.py
+      - run: python firmware/talos/release.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: talos-${{ matrix.os }}
+          path: .build/talos-release/
+          include-hidden-files: true

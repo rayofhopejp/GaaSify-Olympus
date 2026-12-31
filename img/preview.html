@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Talos expression preview</title>
+<style>body{font-family:system-ui;background:#0a0914;color:#f9f4ef;display:grid;place-items:center;min-height:100vh;margin:0;padding:20px;box-sizing:border-box}main{max-width:570px;width:100%;text-align:center}h1{margin:0}.sub{color:#b1a2ca;font-size:13px}img{width:240px;height:240px;border-radius:12px;background:#09071d;border:3px solid #3d2c63;margin:18px 0;image-rendering:auto}section{background:#171224;border:1px solid #312546;border-radius:15px;padding:14px;display:grid;gap:12px}label{display:flex;justify-content:space-between;align-items:center;gap:8px}select,button{border:1px solid #59417d;border-radius:9px;padding:9px;background:#29203b;color:white;font:inherit}button[aria-pressed=true]{background:#7148c1}div.buttons{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}code{font-size:12px;color:#ceb5ff;overflow-wrap:anywhere}</style>
+<main><h1>GaaSify Talos</h1><p class="sub">240 × 240 / 10 states × 9 expressions</p><img id="sprite" alt="GaaSifyちゃん"><section><label>ポーズ<select id="pose"></select></label><label>目<select id="eye"><option>open</option><option>half</option><option>closed</option></select></label><label>口<select id="mouth"><option>closed</option><option>small</option><option>wide</option></select></label><div class="buttons"><button id="blink" aria-pressed="false">瞬き：OFF</button><button id="talk" aria-pressed="false">口パク：OFF</button></div><code id="name"></code></section></main>
+<script>
+const poses={normal:['通常','half','closed'],idle:['待機','half','closed'],review:['要確認','half','closed'],thinking:['考え中','half','closed'],happy:['喜び','closed','wide'],encourage:['励まし','open','closed'],sleep:['睡眠','closed','closed'],listen:['傾聴','open','closed'],capture:['撮影','open','closed'],error:['エラー','open','closed']};
+const p=document.querySelector('#pose'),e=document.querySelector('#eye'),m=document.querySelector('#mouth'),sprite=document.querySelector('#sprite'),name=document.querySelector('#name');
+for(const [id,data] of Object.entries(poses)){const o=document.createElement('option');o.value=id;o.textContent=data[0];p.append(o)}
+let blink=false,talk=false,talkIndex=0,blinkStart=0,nextBlink=0;
+const seq=['closed','small','wide','small','closed','small','closed'];
+const preload=[];for(const id of Object.keys(poses))for(const eye of ['open','half','closed'])for(const mouth of ['closed','small','wide']){const i=new Image();i.src='../assets/gaasify-assets/talos/png/'+id+'/eyes_'+eye+'__mouth_'+mouth+'.png';preload.push(i);}
+function render(){let now=performance.now(),eye=e.value,mouth=m.value;
+if(blink&&eye!=='closed'){if(now>nextBlink){blinkStart=now;nextBlink=now+2200+Math.random()*2200;}const dt=now-blinkStart;if(dt<70)eye='half';else if(dt<140)eye='closed';else if(dt<220)eye='half';}
+if(talk)mouth=seq[Math.floor(now/125)%seq.length];
+const src='../assets/gaasify-assets/talos/png/'+p.value+'/eyes_'+eye+'__mouth_'+mouth+'.png';if(sprite.getAttribute('src')!==src)sprite.src=src;name.textContent=src;}
+function update(){e.value=poses[p.value][1];m.value=poses[p.value][2];render();}
+p.onchange=update;e.onchange=m.onchange=render;
+document.querySelector('#blink').onclick=function(){blink=!blink;nextBlink=performance.now()+500;this.setAttribute('aria-pressed',String(blink));this.textContent='瞬き：'+(blink?'ON':'OFF');render()};
+document.querySelector('#talk').onclick=function(){talk=!talk;this.setAttribute('aria-pressed',String(talk));this.textContent='口パク：'+(talk?'ON':'OFF');render()};
+update();setInterval(render,30);
+</script></html>

@@ -1,0 +1,40 @@
+{
+  "ownerId": "owner",
+  "version": 1,
+  "monitoringEnabled": true,
+  "notificationsEnabled": true,
+  "actions": {
+    "enabled": true,
+    "mode": "manual",
+    "maximumSeverity": 30,
+    "cooldownMs": 600000,
+    "dailyLimit": 10,
+    "consentVersion": 1
+  },
+  "mailRules": [
+    {
+      "id": "amazon-total",
+      "enabled": true,
+      "sender": "auto-confirm@amazon.co.jp",
+      "subjectIncludes": "注文済み",
+      "allowedFields": [
+        "amountJPY"
+      ],
+      "minimumAmountJPY": 2000,
+      "severity": 20
+    }
+  ],
+  "appRules": [
+    {
+      "id": "delivery-time",
+      "enabled": true,
+      "selectionId": "delivery-app",
+      "thresholdSeconds": 900,
+      "severity": 10
+    }
+  ],
+  "liveness": {
+    "staleAfterMs": 21600000,
+    "repeatEveryMs": 10800000
+  }
+}

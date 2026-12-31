@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gaasify.local/schemas/v2/shortcut-event.json",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": "2.0"
+    },
+    "eventId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_-]{16,80}$"
+    },
+    "type": {
+      "enum": [
+        "app.opened",
+        "device.checkin"
+      ]
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "rfc3339-timestamp",
+      "maxLength": 29
+    },
+    "app": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "delivery",
+            "game",
+            "shopping",
+            "other"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "eventId",
+    "type",
+    "occurredAt",
+    "app"
+  ],
+  "additionalProperties": false
+}

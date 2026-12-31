@@ -1,0 +1,55 @@
+{
+  "poses": {
+    "normal": [
+      3800,
+      2.5
+    ],
+    "idle": [
+      4800,
+      2
+    ],
+    "review": [
+      3200,
+      1.5
+    ],
+    "thinking": [
+      4400,
+      2
+    ],
+    "happy": [
+      2900,
+      2.5
+    ],
+    "encourage": [
+      3500,
+      2
+    ],
+    "sleep": [
+      7600,
+      1.5
+    ],
+    "listen": [
+      3600,
+      2
+    ],
+    "capture": [
+      3000,
+      1
+    ],
+    "error": [
+      3600,
+      1
+    ]
+  },
+  "blinkMin": 2200,
+  "blinkSpan": 3300,
+  "doubleProbability": 0.16,
+  "blinkDuration": 200,
+  "closedStart": 50,
+  "closedEnd": 150,
+  "doubleGap": 90,
+  "mouthSmall": 0.025,
+  "mouthWide": 0.11,
+  "smoothing": 0.65,
+  "bounce": 600
+}

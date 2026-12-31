@@ -1,0 +1,253 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gaasify.local/schemas/v1/event.json",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0"
+        },
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "deviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "utc-timestamp",
+          "maxLength": 24
+        },
+        "configVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "correlationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "type": {
+          "const": "mail.fact_extracted"
+        },
+        "source": {
+          "const": "gmail.poll"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mailRef": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "extractorVersion": {
+              "const": "synthetic-order-v1"
+            },
+            "mailRuleId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "amountJPY": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000
+            }
+          },
+          "required": [
+            "mailRef",
+            "extractorVersion",
+            "mailRuleId",
+            "amountJPY"
+          ]
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "eventId",
+        "subjectId",
+        "deviceId",
+        "occurredAt",
+        "configVersion",
+        "correlationId",
+        "type",
+        "source",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0"
+        },
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "deviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "utc-timestamp",
+          "maxLength": 24
+        },
+        "configVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "correlationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "type": {
+          "const": "app.opened"
+        },
+        "source": {
+          "const": "ios.shortcut"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "selectionId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "automationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "selectionId",
+            "automationId"
+          ]
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "eventId",
+        "subjectId",
+        "deviceId",
+        "occurredAt",
+        "configVersion",
+        "correlationId",
+        "type",
+        "source",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0"
+        },
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "deviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "utc-timestamp",
+          "maxLength": 24
+        },
+        "configVersion": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "correlationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "type": {
+          "const": "app.usage_threshold_reached"
+        },
+        "source": {
+          "const": "ios.device_activity"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "selectionId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "intervalId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "thresholdSeconds": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 86400
+            }
+          },
+          "required": [
+            "selectionId",
+            "intervalId",
+            "thresholdSeconds"
+          ]
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "eventId",
+        "subjectId",
+        "deviceId",
+        "occurredAt",
+        "configVersion",
+        "correlationId",
+        "type",
+        "source",
+        "payload"
+      ]
+    }
+  ]
+}

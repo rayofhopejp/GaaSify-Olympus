@@ -1,0 +1,5 @@
+{
+  "name": "@gaasify/backend", "version": "0.1.0", "private": true,
+  "type": "module", "exports": "./src/index.ts",
+  "dependencies": { "@gaasify/contracts": "0.1.0", "@gaasify/domain": "0.1.0", "@gaasify/ports": "0.1.0", "@gaasify/adapters": "0.1.0" }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "@gaasify/ports",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./bot": "./src/bot.ts"
+  },
+  "dependencies": {
+    "@gaasify/contracts": "0.1.0",
+    "@gaasify/domain": "0.1.0"
+  }
+}

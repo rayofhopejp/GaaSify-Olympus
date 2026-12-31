@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gaasify.local/schemas/v2/bot-config.json",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": "2.0"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "monitoringEnabled": {
+      "type": "boolean"
+    },
+    "notificationsEnabled": {
+      "type": "boolean"
+    },
+    "aiEnabled": {
+      "type": "boolean"
+    },
+    "monthlyBudgetUsd": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "monthlyCallLimit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000
+    },
+    "maxBodyChars": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 1000000
+    },
+    "monitoringSince": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "shortcutEnabled": {
+      "type": "boolean"
+    },
+    "notificationFields": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "amountJPY",
+          "category"
+        ]
+      },
+      "uniqueItems": true,
+      "minItems": 1,
+      "maxItems": 2
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,39}$"
+          },
+          "category": {
+            "enum": [
+              "delivery",
+              "purchase",
+              "payment",
+              "custom"
+            ]
+          },
+          "condition": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "category",
+          "condition",
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 10
+    },
+    "notificationEpoch": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "warningIntervalHours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 24
+    },
+    "defense": {
+      "$ref": "https://gaasify.local/schemas/v2/defense.json"
+    },
+    "clearing": {
+      "type": "boolean"
+    },
+    "clearedAt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "weightKg": { "type": "number", "minimum": 1, "maximum": 500 },
+    "meal": {
+      "type": "object",
+      "properties": {
+        "kcal": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cutoff": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "since": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "kcal",
+        "cutoff",
+        "since"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "version",
+    "monitoringEnabled",
+    "notificationsEnabled",
+    "aiEnabled",
+    "monthlyBudgetUsd",
+    "monthlyCallLimit",
+    "maxBodyChars",
+    "monitoringSince",
+    "shortcutEnabled",
+    "notificationFields",
+    "rules",
+    "notificationEpoch",
+    "warningIntervalHours",
+    "meal",
+    "weightKg"
+  ],
+  "additionalProperties": false
+}

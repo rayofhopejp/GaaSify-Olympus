@@ -1,0 +1,6 @@
+{
+  "sampleRate": 16000,
+  "maxSeconds": 15,
+  "maxPhotoBytes": 393216,
+  "maxImagePixels": 4000000
+}

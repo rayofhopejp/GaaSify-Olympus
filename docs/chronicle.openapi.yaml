@@ -1,0 +1,78 @@
+openapi: 3.1.0
+info:
+  title: GaaSify Chronicle
+  version: 1.0.0
+  description: Codex can submit family-visible development entries to the existing Theia HTTPS origin.
+security:
+  - chronicleKey: []
+paths:
+  /api/v1/chronicle/entries:
+    post:
+      operationId: createChronicleEntry
+      description: Use the same UUID for retries. Replays return the existing ID, including after deletion.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [clientEntryId, title, summary]
+              properties:
+                clientEntryId: { type: string, format: uuid }
+                title: { type: string, minLength: 1, maxLength: 100 }
+                summary: { type: string, minLength: 1, maxLength: 2000 }
+                links:
+                  type: array
+                  maxItems: 5
+                  items: { type: string, format: uri, maxLength: 240, description: Public GitHub or GitLab commit or PR links without query or fragment. }
+                tags:
+                  type: array
+                  maxItems: 5
+                  items: { type: string, minLength: 1, maxLength: 32 }
+      responses:
+        '202':
+          description: Entry saved. Reflection and notifications run asynchronously.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receipt' }
+        '200':
+          description: Existing receipt. No additional action was scheduled.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receipt' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '429':
+          description: Ten valid submissions per rolling hour, including retries.
+          headers:
+            Retry-After:
+              schema: { type: integer, minimum: 1 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    chronicleKey: { type: http, scheme: bearer }
+  responses:
+    Error:
+      description: Request rejected or service unavailable.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error: { type: string, enum: [invalid_request, invalid_payload, sensitive_content, unauthorized, https_required, forbidden, rate_limited, unavailable] }
+    Receipt:
+      type: object
+      additionalProperties: false
+      required: [id, status]
+      properties:
+        id: { type: string }
+        status: { type: string, enum: [accepted, deleted] }

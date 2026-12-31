@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gaasify.local/schemas/v1/talos-event.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "type"],
+  "properties": {
+    "eventId": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$" },
+    "type": { "enum": ["touch", "heartbeat", "spoke", "interrupted", "sleep", "wake"] }
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gaasify.local/schemas/v2/theia-chat.json",
+  "type": "object",
+  "properties": {
+    "addition": {
+      "anyOf": [
+        { "type": "null" },
+        { "type": "object", "additionalProperties": false,
+          "required": ["category", "title", "value", "currency", "date", "minutes", "mets", "explanation"],
+          "properties": {
+            "category": { "enum": ["meal", "exercise", "delivery", "purchase", "payment", "custom"] },
+            "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+            "value": { "type": ["number", "null"], "minimum": 0, "maximum": 100000000000 },
+            "currency": { "enum": ["JPY", "USD", "EUR", "GBP", "CAD", "AUD", "NZD", "HKD", "SGD", "CHF", "CNY", "TWD", "THB", "KRW", "kcal"] },
+            "date": { "type": ["string", "null"], "maxLength": 19 },
+            "minutes": { "type": ["number", "null"], "minimum": 0.1, "maximum": 1440 },
+            "mets": { "type": ["number", "null"], "minimum": 1, "maximum": 30 },
+            "explanation": { "type": ["string", "null"], "maxLength": 1000 }
+          }
+        }
+      ]
+    },
+    "edit": {
+      "anyOf": [
+        { "type": "null" },
+        { "type": "object", "additionalProperties": false,
+          "required": ["type", "target", "title", "value", "note", "date", "report"],
+          "properties": {
+            "type": { "enum": ["record", "quest", "complete"] },
+            "target": { "type": "integer", "minimum": 1, "maximum": 30 },
+            "title": { "type": ["string", "null"], "minLength": 1, "maxLength": 100 },
+            "value": { "type": ["number", "null"], "minimum": 0, "maximum": 100000000000 },
+            "note": { "type": ["string", "null"], "maxLength": 1000 },
+            "date": { "type": ["string", "null"], "maxLength": 19 },
+            "report": { "type": ["string", "null"], "maxLength": 1000 }
+          }
+        }
+      ]
+    },
+    "proposal": {
+      "anyOf": [
+        { "type": "null" },
+        { "type": "object", "additionalProperties": false, "required": ["title", "description"],
+          "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+            "description": { "type": "string", "maxLength": 1000 } } }
+      ]
+    },
+    "expression": { "type": "string", "enum": ["normal", "happy", "review", "encourage"] },
+    "reply": { "type": "string", "minLength": 1, "maxLength": 800 },
+    "profile": { "type": "string", "maxLength": 2400 },
+    "summary": { "type": "string", "maxLength": 2400 },
+    "forget": { "type": "array", "maxItems": 20, "items": { "type": "integer", "minimum": 1, "maximum": 2400 } },
+    "lookup": { "type": "string", "maxLength": 100 }
+  },
+  "required": ["reply", "profile", "summary", "forget", "lookup"],
+  "additionalProperties": false
+}

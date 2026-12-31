@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gaasify.local/schemas/v2/theia.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "operation", "epoch", "id", "revision", "category", "currency", "value", "occurredAt", "title", "note", "excluded"],
+  "if": { "properties": { "category": { "const": "meal" } } },
+  "else": { "properties": { "title": { "type": "string", "maxLength": 100 } } },
+  "properties": {
+    "schemaVersion": { "const": "2.0" },
+    "operation": { "type": "string", "pattern": "^[a-f0-9-]{36}$" },
+    "epoch": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+    "id": { "type": "string", "pattern": "^[a-f0-9]{64}$|^$" },
+    "revision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+    "category": { "enum": ["meal", "exercise", "weight", "delivery", "purchase", "payment", "custom"] },
+    "currency": { "enum": ["JPY", "USD", "EUR", "GBP", "CAD", "AUD", "NZD", "HKD", "SGD", "CHF", "CNY", "TWD", "THB", "KRW", "kcal", "kg"] },
+    "value": { "type": ["integer", "null"], "minimum": 0, "maximum": 100000000000 },
+    "occurredAt": { "type": ["integer", "null"], "minimum": 0, "maximum": 253402300799999 },
+    "title": { "type": "string", "maxLength": 200 },
+    "note": { "type": "string", "maxLength": 1000 },
+    "excluded": { "enum": [null, "test", "duplicate", "mistake", "other"] }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "score": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "rationale": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 180
+    },
+    "reason": {
+      "enum": [
+        "justified",
+        "unclear",
+        "excess",
+        "serious"
+      ]
+    }
+  },
+  "required": [
+    "score",
+    "reason",
+    "rationale"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gaasify.local/schemas/v2/judgment.json"
+}

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "1.0",
+  "eventId": "opened-event-1",
+  "type": "app.opened",
+  "source": "ios.shortcut",
+  "subjectId": "owner",
+  "deviceId": "iphone",
+  "occurredAt": "2026-12-27T03:00:00.000Z",
+  "configVersion": 1,
+  "correlationId": "local-session",
+  "payload": {
+    "selectionId": "delivery-app",
+    "automationId": "shortcut-1"
+  }
+}

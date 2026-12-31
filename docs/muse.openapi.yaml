@@ -1,0 +1,1459 @@
+openapi: 3.1.0
+info:
+  title: GaaSify Muse
+  version: 1.6.0
+  description: >
+    Use the existing Theia HTTPS origin and only the Authorization header.
+    Writing is off by default. Confirm only after explicit user approval of the exact preview.
+security:
+  - bearer: []
+paths:
+  /api/v1/muse/summary:
+    get:
+      operationId: readMuseSummary
+      description: >
+        Inclusive local dates. The end defaults to today. The start defaults to six days before the end.
+        Maximum 92 days. Meals use the configured cutoff. Other activities use local midnight.
+        Quest statistics describe the current public board.
+      parameters:
+        - in: query
+          name: from
+          schema: { type: string, format: date }
+        - in: query
+          name: to
+          schema: { type: string, format: date }
+        - in: query
+          name: targetKcal
+          description: Include the hospital report target and count of fully quantified days at or below it.
+          schema: { type: integer, const: 2000 }
+      responses:
+        '200':
+          description: Aggregates only.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Summary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/muse/records:
+    get:
+      operationId: readMuseRecords
+      description: Active family-visible activity records, newest first. Local dates use the meal cutoff for meals. Defaults to the last seven days. Maximum 92 days.
+      parameters:
+        - in: query
+          name: from
+          schema: { type: string, format: date }
+        - in: query
+          name: to
+          schema: { type: string, format: date }
+        - in: query
+          name: type
+          schema: { type: string, enum: [meal, exercise, weight] }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200':
+          description: Public records without notes, defenses, AI commentary or purchase information.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [records]
+                properties:
+                  records:
+                    type: array
+                    maxItems: 100
+                    items: { $ref: '#/components/schemas/PublicRecord' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/muse/quests:
+    get:
+      operationId: readMuseQuests
+      description: Open public goals, projects and trials. A private ancestor hides the entire branch. Undated items sort last.
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, const: open, default: open }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 50, default: 50 }
+      responses:
+        '200':
+          description: Open items ordered by deadline and then ID.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [quests]
+                properties:
+                  quests:
+                    type: array
+                    maxItems: 50
+                    items: { $ref: '#/components/schemas/Quest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/muse/events:
+    get:
+      operationId: readMuseEvents
+      description: >
+        First poll covers the last 24 hours. Poll with nextCursor as since thereafter.
+        Process events in order and deduplicate by id. On 410 restart without since.
+        A key rotation or ledger reset invalidates previous cursors.
+      parameters:
+        - in: query
+          name: since
+          schema: { $ref: '#/components/schemas/Cursor' }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 100 }
+      responses:
+        '200':
+          description: Events after the cursor, oldest first. A checkpoint is also returned for an empty page.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [events, nextCursor]
+                properties:
+                  events:
+                    type: array
+                    maxItems: 100
+                    items: { $ref: '#/components/schemas/Event' }
+                  nextCursor: { $ref: '#/components/schemas/Cursor' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '410':
+          description: Cursor older than 14 days.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/muse/talos-speech:
+    post:
+      operationId: proposeTalosSpeech
+      description: >
+        Propose a short Japanese blessing using only approved expressions.
+        Independent opt-in. Reuse the same UUID for retries. At most two accepted in five minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [clientSpeechId, kind, text]
+              properties:
+                clientSpeechId: { type: string, format: uuid }
+                kind: { type: string, enum: [blessing, quest_completed] }
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                  example: ふふん！ 試練を成し遂げたか。よくやったぞ、おぬし！
+                pose: { $ref: '#/components/schemas/TalosPose', default: happy }
+                expiresInSeconds: { type: integer, minimum: 60, maximum: 3600, default: 600 }
+      responses:
+        '200':
+          description: Original proposal receipt, including when replayed.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [speechId, status, expiresAt]
+                properties:
+                  speechId: { type: string, format: uuid }
+                  status: { type: string, enum: [queued, rejected] }
+                  expiresAt: { type: integer, format: int64, description: UTC milliseconds }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/muse/talos-utterances:
+    post:
+      operationId: sendTalosUtterance
+      description: >
+        Requires the separate Talos speech switch. All connected audible devices receive the same text.
+        Same requestId and input returns the original receipt. A different input conflicts.
+        Only reminders are held while sleeping. No time-based quiet period applies.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [requestId, text, priority]
+              properties:
+                requestId: { type: string, format: uuid }
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                  description: At most 255 UTF-8 bytes. No URLs, contacts, control characters or audio tags.
+                pose: { $ref: '#/components/schemas/TalosPose', default: normal }
+                priority: { type: string, enum: [reminder, blessing, monologue] }
+                expiresInSeconds: { type: integer, minimum: 60, maximum: 3600, default: 600 }
+      responses:
+        '200':
+          description: Original receipt, not a playback acknowledgement.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TalosUtterance' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/muse/talos-utterances/{utteranceId}:
+    get:
+      operationId: readTalosUtterance
+      parameters:
+        - name: utteranceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Aggregate playback result. Unknown IDs omit expiresAt. Never returns the spoken text.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TalosUtterance' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/muse/talos-state:
+    get:
+      operationId: readTalosState
+      description: Last observed Talos state. No device identifier, message text, image or audio is returned.
+      responses:
+        '200':
+          description: Latest poll and touch in UTC milliseconds. Queue size excludes claimed and expired lines.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [online, sleeping, lastStateAt, lastTouchAt, queueSize, pose]
+                properties:
+                  online: { type: boolean }
+                  sleeping: { type: boolean }
+                  lastStateAt: { type: [integer, 'null'], format: int64 }
+                  lastTouchAt: { type: [integer, 'null'], format: int64 }
+                  queueSize: { type: integer, minimum: 0, maximum: 5 }
+                  pose: { $ref: '#/components/schemas/TalosPose' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/muse/chronicle:
+    get:
+      operationId: readMuseChronicle
+      description: Family-visible development entries, newest first. Reflections may still be pending or unavailable.
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 20, default: 5 }
+      responses:
+        '200':
+          description: Entries with no links, delivery state or memory data.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [entries]
+                properties:
+                  entries:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, createdAt, title, summary, reflection, tags]
+                      properties:
+                        id: { type: string }
+                        createdAt: { type: integer, description: UTC milliseconds }
+                        title: { type: string, maxLength: 100 }
+                        summary: { type: string, maxLength: 2000 }
+                        reflection: { type: [string, 'null'], maxLength: 200 }
+                        tags: { type: array, maxItems: 5, items: { type: string, maxLength: 32 } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/muse/defense-cases:
+    get:
+      operationId: readMuseDefenseCases
+      description: Public open cases and cases eligible for one late addition.
+      responses:
+        '200':
+          description: Current public state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cases' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/muse/proposals:
+    post:
+      operationId: createMuseProposal
+      description: Preview only. Reuse the same clientProposalId for retries. A proposal is valid for 120 seconds.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProposalRequest' }
+      responses:
+        '200':
+          description: Current public state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposal' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422':
+          description: An exercise correction requires a recorded weight.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/muse/proposals/{proposalId}:
+    get:
+      operationId: readMuseProposal
+      description: Current state. For an accepted explanation, decision is updated independently of the confirmation receipt.
+      parameters:
+        - in: path
+          name: proposalId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Current public state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposal' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/muse/proposals/{proposalId}/confirm:
+    post:
+      operationId: confirmMuseProposal
+      description: Only after explicit confirmation of the preview in chat. Replays return the same result.
+      parameters:
+        - in: path
+          name: proposalId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        '200':
+          description: Current public state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposal' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/ProposalExpired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/muse/proposals/{proposalId}/reject:
+    post:
+      operationId: rejectMuseProposal
+      description: Cancel without applying. A finalized or expired proposal retains its state.
+      parameters:
+        - in: path
+          name: proposalId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        '200':
+          description: Current public state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposal' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+  responses:
+    NotFound:
+      description: Proposal or public target not found.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Target or settings changed, request ID reused with different content, or the queue is full.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ProposalExpired:
+      description: The proposal expired or the write permission changed. Create a new proposal with a new UUID.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    BadRequest:
+      description: Invalid query, cursor, speech or method.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Missing, invalid or revoked bearer key.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Integration, speech or proposal access disabled, HTTPS required or forbidden origin.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: Separate rolling limits of 60 reads per minute, 10 proposal writes per minute and 60 speech requests per hour across Theia and Muse.
+      headers:
+        Retry-After:
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 3600 }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unavailable:
+      description: Temporary storage or consistency failure. Retry later.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    TalosUtterance:
+      type: object
+      additionalProperties: false
+      required: [utteranceId, status]
+      properties:
+        utteranceId: { type: string, format: uuid }
+        status: { type: string, enum: [queued, held, played, interrupted, expired, failed, unknown] }
+        expiresAt: { type: integer, format: int64, description: UTC milliseconds }
+    TalosPose:
+      type: string
+      enum: [normal, idle, review, thinking, happy, encourage, sleep, listen, capture, error]
+    Error:
+      type: object
+      required: [error]
+      additionalProperties: false
+      properties:
+        error:
+          type: string
+          enum: [request_conflict, queue_full, invalid_speech, integration_talos_disabled, invalid_query, invalid_request, unauthorized, integration_disabled, https_required, forbidden, cursor_expired, rate_limited, unavailable, integration_write_disabled, proposal_expired, proposal_not_found, invalid_payload, duplicate_expense, proposal_conflict, case_not_found, quest_not_found, quest_has_children, quest_has_successor, record_not_found, quest_already_completed, quest_cancelled, weight_required, recording_disabled, meal_unavailable]
+    Count: { type: integer, minimum: 0 }
+    ScoreTotal:
+      type: object
+      additionalProperties: false
+      required: [count, totalPoints]
+      properties:
+        count: { $ref: '#/components/schemas/Count' }
+        totalPoints: { type: [integer, 'null'], minimum: 0 }
+    Summary:
+      type: object
+      additionalProperties: false
+      required: [from, to, timezone, spending, meals, exercise, judgments, blessings, weight, quests]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        timezone: { type: string }
+        spending:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [category, count, unknownAmountCount, totals]
+            properties:
+              category: { type: string, enum: [delivery, purchase, payment, custom, spend] }
+              count: { $ref: '#/components/schemas/Count' }
+              unknownAmountCount: { $ref: '#/components/schemas/Count' }
+              totals:
+                type: object
+                description: Major currency units. Omitted currencies have no known amount or are hidden.
+                propertyNames: { enum: [JPY, USD, EUR, GBP, CAD, AUD, NZD, HKD, SGD, CHF, CNY, TWD, THB, KRW] }
+                additionalProperties: { type: number, minimum: 0 }
+        meals:
+          type: object
+          additionalProperties: false
+          required: [recordedDays, achievedDays, averageKcal]
+          properties:
+            recordedDays: { $ref: '#/components/schemas/Count' }
+            achievedDays: { $ref: '#/components/schemas/Count' }
+            averageKcal: { type: [integer, 'null'], minimum: 0 }
+            targetKcal: { type: integer, const: 2000 }
+            targetDays: { $ref: '#/components/schemas/Count' }
+        exercise:
+          type: object
+          additionalProperties: false
+          required: [count, totalKcal]
+          properties:
+            count: { $ref: '#/components/schemas/Count' }
+            totalKcal: { type: [integer, 'null'], minimum: 0 }
+        judgments: { $ref: '#/components/schemas/ScoreTotal' }
+        blessings: { $ref: '#/components/schemas/ScoreTotal' }
+        weight:
+          type: [object, 'null']
+          additionalProperties: false
+          required: [kg, date]
+          properties:
+            kg: { type: number }
+            date: { type: string, format: date }
+        quests:
+          type: object
+          additionalProperties: false
+          required: [openCount, xp, level]
+          properties:
+            openCount: { $ref: '#/components/schemas/Count' }
+            xp: { $ref: '#/components/schemas/Count' }
+            level: { type: integer, minimum: 1 }
+    Quest:
+      type: object
+      additionalProperties: false
+      required: [id, title, kind, parentId, status, dueDate, xp, recurrence]
+      properties:
+        id: { type: string }
+        title: { type: string, maxLength: 100 }
+        kind: { type: string, enum: [goal, project, quest] }
+        parentId: { type: [string, 'null'] }
+        status: { type: string, enum: [todo, active, postponed] }
+        dueDate: { type: [string, 'null'], format: date }
+        xp: { $ref: '#/components/schemas/Count' }
+        recurrence: { type: string, enum: [none, daily, weekly, monthly] }
+    Cursor:
+      type: string
+      description: Opaque, credential-bound checkpoint. Do not parse or construct it.
+    Event:
+      type: object
+      additionalProperties: false
+      required: [id, type, occurredAt, title]
+      properties:
+        id: { $ref: '#/components/schemas/Cursor' }
+        type: { type: string, enum: [judgment, blessing, quest_completed, daily_report, weekly_report, monthly_report, chronicle, talos_touch, talos_spoke] }
+        occurredAt: { type: integer, format: int64, description: UTC milliseconds since Unix epoch }
+        title: { type: string, maxLength: 30 }
+        points: { type: integer, minimum: 0, maximum: 100 }
+        pose: { type: string, enum: [normal, idle, review, thinking, happy, encourage, sleep, listen, capture, error] }
+    Cases:
+      type: object
+      required: [cases]
+      additionalProperties: false
+      properties:
+        cases:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [caseId, category, deadline, status]
+            properties:
+              caseId: { type: string }
+              category: { type: string, enum: [delivery, purchase, payment, custom, meal, spend] }
+              restaurant: { type: string, maxLength: 48 }
+              amount: { type: [number, 'null'], description: Null if unknown. Omitted if hidden or inapplicable. }
+              currency: { type: [string, 'null'] }
+              deadline: { type: integer, format: int64 }
+              status: { type: string, enum: [open, late] }
+    RecordedAt:
+      description: UTC milliseconds or an ISO 8601 timestamp with offset, within the last 24 hours. Defaults to now.
+      oneOf:
+        - { type: integer, format: int64 }
+        - { type: string, format: date-time }
+    ProposalRequest:
+      oneOf:
+        - { $ref: '#/components/schemas/QuestCreateRequest' }
+        - { $ref: '#/components/schemas/QuestCompleteRequest' }
+        - { $ref: '#/components/schemas/DefenseRequest' }
+        - { $ref: '#/components/schemas/MealRecordRequest' }
+        - { $ref: '#/components/schemas/ExerciseRecordRequest' }
+        - { $ref: '#/components/schemas/WeightRecordRequest' }
+        - { $ref: '#/components/schemas/ExpenseRecordRequest' }
+        - { $ref: '#/components/schemas/QuestUpdateRequest' }
+        - { $ref: '#/components/schemas/QuestDeleteRequest' }
+        - { $ref: '#/components/schemas/MealUpdateRequest' }
+        - { $ref: '#/components/schemas/ExerciseUpdateRequest' }
+        - { $ref: '#/components/schemas/WeightUpdateRequest' }
+        - { $ref: '#/components/schemas/RecordDeleteRequest' }
+    Proposal:
+      oneOf:
+        - { $ref: '#/components/schemas/QuestCreateProposal' }
+        - { $ref: '#/components/schemas/QuestCompleteProposal' }
+        - { $ref: '#/components/schemas/DefenseProposal' }
+        - { $ref: '#/components/schemas/MealRecordProposal' }
+        - { $ref: '#/components/schemas/ExerciseRecordProposal' }
+        - { $ref: '#/components/schemas/WeightRecordProposal' }
+        - { $ref: '#/components/schemas/ExpenseRecordProposal' }
+        - { $ref: '#/components/schemas/QuestUpdateProposal' }
+        - { $ref: '#/components/schemas/QuestDeleteProposal' }
+        - { $ref: '#/components/schemas/MealUpdateProposal' }
+        - { $ref: '#/components/schemas/ExerciseUpdateProposal' }
+        - { $ref: '#/components/schemas/WeightUpdateProposal' }
+        - { $ref: '#/components/schemas/RecordDeleteProposal' }
+    Decision:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { type: string, enum: [pending, held, judged, cancelled] }
+        points: { type: integer, minimum: 0, maximum: 100 }
+    QuestCreatePayload:
+      type: object
+      additionalProperties: false
+      required: [title, kind]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 100 }
+        kind: { type: string, enum: [goal, project, quest] }
+        parentId: { type: [string, 'null'] }
+        dueDate: { type: [string, 'null'], format: date }
+        xp: { type: integer, minimum: 1, maximum: 1000, default: 10 }
+        recurrence: { type: string, enum: [none, daily, weekly, monthly], default: none }
+    QuestCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [type, clientProposalId, payload]
+      properties:
+        type: { const: quest_create }
+        clientProposalId: { type: string, format: uuid }
+        payload: { $ref: '#/components/schemas/QuestCreatePayload' }
+    QuestCreatePreview:
+      type: object
+      additionalProperties: false
+      required: [title, kind, parentId, dueDate, xp, recurrence]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 100 }
+        kind: { type: string, enum: [goal, project, quest] }
+        parentId: { type: [string, 'null'] }
+        dueDate: { type: [string, 'null'], format: date }
+        xp: { type: integer, minimum: 1, maximum: 1000, default: 10 }
+        recurrence: { type: string, enum: [none, daily, weekly, monthly], default: none }
+    QuestCreateResult:
+      type: object
+      additionalProperties: false
+      required: [questId]
+      properties:
+        questId: { type: string }
+    QuestCreateProposal:
+      type: object
+      additionalProperties: false
+      required: [type, proposalId, expiresAt, status]
+      properties:
+        type: { const: quest_create }
+        proposalId: { type: string, format: uuid }
+        expiresAt: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, confirmed, rejected, expired] }
+        preview: { $ref: '#/components/schemas/QuestCreatePreview' }
+        result: { $ref: '#/components/schemas/QuestCreateResult' }
+      oneOf:
+        - properties: { status: { const: pending } }
+          required: [preview]
+        - properties: { status: { const: confirmed } }
+          required: [result]
+        - properties: { status: { enum: [rejected, expired] } }
+    QuestCompletePayload:
+      type: object
+      additionalProperties: false
+      required: [questId]
+      properties:
+        questId: { type: string }
+        note: { type: string, minLength: 1, maxLength: 200 }
+    QuestCompleteRequest:
+      type: object
+      additionalProperties: false
+      required: [type, clientProposalId, payload]
+      properties:
+        type: { const: quest_complete }
+        clientProposalId: { type: string, format: uuid }
+        payload: { $ref: '#/components/schemas/QuestCompletePayload' }
+    QuestCompletePreview:
+      type: object
+      additionalProperties: false
+      required: [questId, note, xp, blessing]
+      properties:
+        questId: { type: string }
+        note: { type: string, minLength: 1, maxLength: 200 }
+        xp: { type: integer, minimum: 1, maximum: 1000 }
+        blessing: { const: 確定時に計算 }
+    QuestCompleteResult:
+      type: object
+      additionalProperties: false
+      required: [questId, xp, blessing]
+      properties:
+        questId: { type: string }
+        xp: { type: integer }
+        blessing: { type: string }
+    QuestCompleteProposal:
+      type: object
+      additionalProperties: false
+      required: [type, proposalId, expiresAt, status]
+      properties:
+        type: { const: quest_complete }
+        proposalId: { type: string, format: uuid }
+        expiresAt: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, confirmed, rejected, expired] }
+        preview: { $ref: '#/components/schemas/QuestCompletePreview' }
+        result: { $ref: '#/components/schemas/QuestCompleteResult' }
+      oneOf:
+        - properties: { status: { const: pending } }
+          required: [preview]
+        - properties: { status: { const: confirmed } }
+          required: [result]
+        - properties: { status: { enum: [rejected, expired] } }
+    DefensePayload:
+      type: object
+      additionalProperties: false
+      required: [caseId, text]
+      properties:
+        caseId: { type: string }
+        text: { type: string, minLength: 1, maxLength: 1000 }
+    DefenseRequest:
+      type: object
+      additionalProperties: false
+      required: [type, clientProposalId, payload]
+      properties:
+        type: { const: defense }
+        clientProposalId: { type: string, format: uuid }
+        payload: { $ref: '#/components/schemas/DefensePayload' }
+    DefensePreview:
+      type: object
+      additionalProperties: false
+      required: [caseId, text, mode, notice]
+      properties:
+        caseId: { type: string }
+        text: { type: string, minLength: 1, maxLength: 1000 }
+        mode: { type: string, enum: [judgment, late] }
+        notice: { type: string }
+    DefenseResult:
+      type: object
+      additionalProperties: false
+      required: [caseId, accepted, mode]
+      properties:
+        caseId: { type: string }
+        accepted: { const: true }
+        mode: { type: string, enum: [judgment, late] }
+    DefenseProposal:
+      type: object
+      additionalProperties: false
+      required: [type, proposalId, expiresAt, status]
+      properties:
+        type: { const: defense }
+        proposalId: { type: string, format: uuid }
+        expiresAt: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, confirmed, rejected, expired] }
+        preview: { $ref: '#/components/schemas/DefensePreview' }
+        result: { $ref: '#/components/schemas/DefenseResult' }
+        decision: { $ref: '#/components/schemas/Decision' }
+      oneOf:
+        - properties: { status: { const: pending } }
+          required: [preview]
+        - properties: { status: { const: confirmed } }
+          required: [result]
+        - properties: { status: { enum: [rejected, expired] } }
+    MealRecordPayload:
+      type: object
+      additionalProperties: false
+      required: [description, estimatedKcal]
+      properties:
+        description: { type: string, minLength: 1, maxLength: 200 }
+        estimatedKcal: { type: integer, minimum: 0, maximum: 5000 }
+        recordedAt: { $ref: '#/components/schemas/RecordedAt' }
+    MealRecordRequest:
+      type: object
+      additionalProperties: false
+      required: [type, clientProposalId, payload]
+      properties:
+        type: { const: meal_record }
+        clientProposalId: { type: string, format: uuid }
+        payload: { $ref: '#/components/schemas/MealRecordPayload' }
+    MealRecordPreview:
+      type: object
+      additionalProperties: false
+      required: [description, estimatedKcal, date, judgment, recordedAt]
+      properties:
+        description: { type: string, minLength: 1, maxLength: 200 }
+        estimatedKcal: { type: integer, minimum: 0, maximum: 5000 }
+        date: { type: string, format: date }
+        judgment: { const: 確定時に計算 }
+        recordedAt: { type: integer, format: int64 }
+    MealRecordResult:
+      type: object
+      additionalProperties: false
+      required: [recordId]
+      properties:
+        recordId: { type: string }
+        caseId: { type: string }
+    MealRecordProposal:
+      type: object
+      additionalProperties: false
+      required: [type, proposalId, expiresAt, status]
+      properties:
+        type: { const: meal_record }
+        proposalId: { type: string, format: uuid }
+        expiresAt: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, confirmed, rejected, expired] }
+        preview: { $ref: '#/components/schemas/MealRecordPreview' }
+        result: { $ref: '#/components/schemas/MealRecordResult' }
+      oneOf:
+        - properties: { status: { const: pending } }
+          required: [preview]
+        - properties: { status: { const: confirmed } }
+          required: [result]
+        - properties: { status: { enum: [rejected, expired] } }
+    ExerciseRecordPayload:
+      type: object
+      additionalProperties: false
+      required: [activity, minutes, mets]
+      properties:
+        activity: { type: string, minLength: 1, maxLength: 100 }
+        minutes: { type: number, minimum: 1, maximum: 1440 }
+        mets: { type: number, minimum: 1, maximum: 25 }
+        recordedAt: { $ref: '#/components/schemas/RecordedAt' }
+    ExerciseRecordRequest:
+      type: object
+      additionalProperties: false
+      required: [type, clientProposalId, payload]
+      properties:
+        type: { const: exercise_record }
+        clientProposalId: { type: string, format: uuid }
+        payload: { $ref: '#/components/schemas/ExerciseRecordPayload' }
+    ExerciseRecordPreview:
+      type: object
+      additionalProperties: false
+      required: [activity, minutes, mets, weightKg, kcal, blessing, recordedAt]
+      properties:
+        activity: { type: string, minLength: 1, maxLength: 100 }
+        minutes: { type: number, minimum: 1, maximum: 1440 }
+        mets: { type: number, minimum: 1, maximum: 25 }
+        weightKg: { type: number }
+        kcal: { type: integer }
+        blessing: { type: integer, minimum: 1, maximum: 100 }
+        recordedAt: { type: integer, format: int64 }
+    ExerciseRecordResult:
+      type: object
+      additionalProperties: false
+      required: [recordId, kcal, blessing]
+      properties:
+        recordId: { type: string }
+        kcal: { type: integer }
+        blessing: { type: integer, minimum: 1, maximum: 100 }
+    ExerciseRecordProposal:
+      type: object
+      additionalProperties: false
+      required: [type, proposalId, expiresAt, status]
+      properties:
+        type: { const: exercise_record }
+        proposalId: { type: string, format: uuid }
+        expiresAt: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, confirmed, rejected, expired] }
+        preview: { $ref: '#/components/schemas/ExerciseRecordPreview' }
+        result: { $ref: '#/components/schemas/ExerciseRecordResult' }
+      oneOf:
+        - properties: { status: { const: pending } }
+          required: [preview]
+        - properties: { status: { const: confirmed } }
+          required: [result]
+        - properties: { status: { enum: [rejected, expired] } }
+    ExpenseRecordPayload:
+      type: object
+      additionalProperties: false
+      required: [date, amount, currency, category, description, source, externalId]
+      properties:
+        date: { type: string, format: date, description: Transaction date in the configured local time zone. }
+        amount: { type: integer, minimum: 1, maximum: 100000000000 }
+        currency: { const: JPY }
+        category: { type: string, minLength: 1, maxLength: 40 }
+        description: { type: string, minLength: 1, maxLength: 200, description: Safe transaction label for the preview only. }
+        source: { const: moneyforward }
+        externalId: { type: string, pattern: '^[a-zA-Z0-9_-]{1,128}$', description: Stable opaque identifier for this transaction. }
+        merchant: { type: string, minLength: 1, maxLength: 100, description: Optional merchant for exact email matching. Defaults to description. }
+        transactionTime: { type: string, pattern: '^(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?$', description: Local time for exact email matching. Omit if unknown. }
+    ExpenseRecordRequest:
+      type: object
+      additionalProperties: false
+      required: [type, clientProposalId, payload]
+      properties:
+        type: { const: expense_record }
+        clientProposalId: { type: string, format: uuid }
+        payload: { $ref: '#/components/schemas/ExpenseRecordPayload' }
+    ExpenseRecordPreview:
+      type: object
+      additionalProperties: false
+      required: [date, amount, currency, category, description, source, impact]
+      properties:
+        date: { type: string, format: date }
+        amount: { type: integer, minimum: 1, maximum: 100000000000 }
+        currency: { const: JPY }
+        category: { enum: [delivery, purchase, payment, custom] }
+        description: { type: string, maxLength: 200 }
+        source: { const: moneyforward }
+        transactionTime: { type: string }
+        impact:
+          type: object
+          additionalProperties: false
+          required: [countDelta, amountJPYDelta, duplicate]
+          properties:
+            countDelta: { type: integer, enum: [0, 1] }
+            amountJPYDelta: { type: integer, minimum: 0 }
+            duplicate: { type: boolean }
+    ExpenseRecordResult:
+      type: object
+      additionalProperties: false
+      required: [recordId, duplicate]
+      properties:
+        recordId: { type: string }
+        duplicate: { type: boolean }
+        caseId: { type: string, description: Present only when a new defense case was opened. }
+    ExpenseRecordProposal:
+      type: object
+      additionalProperties: false
+      required: [type, proposalId, expiresAt, status]
+      properties:
+        type: { const: expense_record }
+        proposalId: { type: string, format: uuid }
+        expiresAt: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, confirmed, rejected, expired] }
+        preview: { $ref: '#/components/schemas/ExpenseRecordPreview' }
+        result: { $ref: '#/components/schemas/ExpenseRecordResult' }
+      oneOf:
+        - properties: { status: { const: pending } }
+          required: [preview]
+        - properties: { status: { const: confirmed } }
+          required: [result]
+        - properties: { status: { enum: [rejected, expired] } }
+    WeightRecordPayload:
+      type: object
+      additionalProperties: false
+      required: [kg]
+      properties:
+        kg: { type: number, minimum: 1, maximum: 500, multipleOf: 0.01 }
+        recordedAt: { $ref: '#/components/schemas/RecordedAt' }
+    WeightRecordRequest:
+      type: object
+      additionalProperties: false
+      required: [type, clientProposalId, payload]
+      properties:
+        type: { const: weight_record }
+        clientProposalId: { type: string, format: uuid }
+        payload: { $ref: '#/components/schemas/WeightRecordPayload' }
+    WeightRecordPreview:
+      type: object
+      additionalProperties: false
+      required: [kg, recordedAt]
+      properties:
+        kg: { type: number, minimum: 1, maximum: 500, multipleOf: 0.01 }
+        recordedAt: { type: integer, format: int64 }
+    WeightRecordResult:
+      type: object
+      additionalProperties: false
+      required: [recordId]
+      properties:
+        recordId: { type: string }
+    WeightRecordProposal:
+      type: object
+      additionalProperties: false
+      required: [type, proposalId, expiresAt, status]
+      properties:
+        type: { const: weight_record }
+        proposalId: { type: string, format: uuid }
+        expiresAt: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, confirmed, rejected, expired] }
+        preview: { $ref: '#/components/schemas/WeightRecordPreview' }
+        result: { $ref: '#/components/schemas/WeightRecordResult' }
+      oneOf:
+        - properties: { status: { const: pending } }
+          required: [preview]
+        - properties: { status: { const: confirmed } }
+          required: [result]
+        - properties: { status: { enum: [rejected, expired] } }
+    EditTime:
+      description: UTC milliseconds or a timezone-qualified ISO 8601 timestamp. Must be in the past or present.
+      oneOf:
+        - { type: integer, format: int64, minimum: 0 }
+        - { type: string, format: date-time }
+    RecordId: { type: string, pattern: '^[a-f0-9]{64}$' }
+    PublicRecord:
+      oneOf:
+        - { $ref: '#/components/schemas/PublicMeal' }
+        - { $ref: '#/components/schemas/PublicExercise' }
+        - { $ref: '#/components/schemas/PublicWeight' }
+    RecordSnapshot:
+      oneOf:
+        - { $ref: '#/components/schemas/MealSnapshot' }
+        - { $ref: '#/components/schemas/ExerciseSnapshot' }
+        - { $ref: '#/components/schemas/WeightSnapshot' }
+    QuestSnapshot:
+      type: object
+      additionalProperties: false
+      required: [title, description, dueDate, xp, recurrence]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, maxLength: 1000 }
+        dueDate: { type: [string, 'null'], format: date }
+        xp: { type: integer, minimum: 1, maximum: 1000 }
+        recurrence: { type: string, enum: [none, daily, weekly, monthly] }
+    PublicMeal:
+      type: object
+      additionalProperties: false
+      required: [id, recordedAt, type, summary, kcal]
+      properties:
+        id: { $ref: '#/components/schemas/RecordId' }
+        recordedAt: { type: integer, format: int64 }
+        type: { const: meal }
+        summary: { type: string }
+        kcal: { type: [integer, 'null'], minimum: 0 }
+    MealSnapshot:
+      type: object
+      additionalProperties: false
+      required: [id, recordedAt, type, summary, kcal, excluded]
+      properties:
+        id: { $ref: '#/components/schemas/RecordId' }
+        recordedAt: { type: integer, format: int64 }
+        type: { const: meal }
+        summary: { type: string }
+        kcal: { type: [integer, 'null'], minimum: 0 }
+        excluded: { type: boolean }
+    PublicExercise:
+      type: object
+      additionalProperties: false
+      required: [id, recordedAt, type, summary, kcal, minutes, mets, weightKg]
+      properties:
+        id: { $ref: '#/components/schemas/RecordId' }
+        recordedAt: { type: integer, format: int64 }
+        type: { const: exercise }
+        summary: { type: string }
+        kcal: { type: [integer, 'null'], minimum: 0 }
+        minutes: { type: [number, 'null'] }
+        mets: { type: [number, 'null'] }
+        weightKg: { type: [number, 'null'] }
+    ExerciseSnapshot:
+      type: object
+      additionalProperties: false
+      required: [id, recordedAt, type, summary, kcal, minutes, mets, weightKg, blessing, excluded]
+      properties:
+        id: { $ref: '#/components/schemas/RecordId' }
+        recordedAt: { type: integer, format: int64 }
+        type: { const: exercise }
+        summary: { type: string }
+        kcal: { type: [integer, 'null'], minimum: 0 }
+        minutes: { type: [number, 'null'] }
+        mets: { type: [number, 'null'] }
+        weightKg: { type: [number, 'null'] }
+        blessing: { type: [integer, 'null'], minimum: 0 }
+        excluded: { type: boolean }
+    PublicWeight:
+      type: object
+      additionalProperties: false
+      required: [id, recordedAt, type, weightKg]
+      properties:
+        id: { $ref: '#/components/schemas/RecordId' }
+        recordedAt: { type: integer, format: int64 }
+        type: { const: weight }
+        weightKg: { type: [number, 'null'] }
+    WeightSnapshot:
+      type: object
+      additionalProperties: false
+      required: [id, recordedAt, type, weightKg, excluded]
+      properties:
+        id: { $ref: '#/components/schemas/RecordId' }
+        recordedAt: { type: integer, format: int64 }
+        type: { const: weight }
+        weightKg: { type: [number, 'null'] }
+        excluded: { type: boolean }
+    MealDay:
+      type: object
+      additionalProperties: false
+      required: [date, count, totalKcal, target, achieved]
+      properties:
+        date: { type: string, format: date }
+        count: { $ref: '#/components/schemas/Count' }
+        totalKcal: { type: [integer, 'null'], minimum: 0 }
+        target: { type: [integer, 'null'], minimum: 0 }
+        achieved: { type: [boolean, 'null'] }
+    MealDayChange:
+      type: object
+      additionalProperties: false
+      required: [before, after]
+      properties:
+        before: { $ref: '#/components/schemas/MealDay' }
+        after: { $ref: '#/components/schemas/MealDay' }
+    MealImpact:
+      type: object
+      additionalProperties: false
+      required: [days]
+      properties:
+        days: { type: array, minItems: 1, maxItems: 2, items: { $ref: '#/components/schemas/MealDayChange' } }
+    ExerciseDay:
+      type: object
+      additionalProperties: false
+      required: [date, count, totalKcal, totalBlessing]
+      properties:
+        date: { type: string, format: date }
+        count: { $ref: '#/components/schemas/Count' }
+        totalKcal: { type: [integer, 'null'], minimum: 0 }
+        totalBlessing: { type: [integer, 'null'], minimum: 0 }
+    ExerciseDayChange:
+      type: object
+      additionalProperties: false
+      required: [before, after]
+      properties:
+        before: { $ref: '#/components/schemas/ExerciseDay' }
+        after: { $ref: '#/components/schemas/ExerciseDay' }
+    ExerciseImpact:
+      type: object
+      additionalProperties: false
+      required: [days]
+      properties:
+        days: { type: array, minItems: 1, maxItems: 2, items: { $ref: '#/components/schemas/ExerciseDayChange' } }
+    WeightImpact:
+      type: object
+      additionalProperties: false
+      required: [beforeWeightKg, afterWeightKg]
+      properties:
+        beforeWeightKg: { type: [number, 'null'] }
+        afterWeightKg: { type: [number, 'null'] }
+    RecordImpact:
+      oneOf:
+        - { $ref: '#/components/schemas/MealImpact' }
+        - { $ref: '#/components/schemas/ExerciseImpact' }
+        - { $ref: '#/components/schemas/WeightImpact' }
+    QuestDeletePayload:
+      type: object
+      additionalProperties: false
+      required: [questId]
+      properties:
+        questId: { type: string, pattern: '^[a-f0-9]{32}$' }
+    QuestDeleteRequest:
+      type: object
+      additionalProperties: false
+      required: [type, clientProposalId, payload]
+      properties:
+        type: { const: quest_delete }
+        clientProposalId: { type: string, format: uuid }
+        payload: { $ref: '#/components/schemas/QuestDeletePayload' }
+    QuestDeletePreview:
+      type: object
+      additionalProperties: false
+      required: [questId, title, kind, xp, dueDate, recurrence, parentTitle, stopsRecurrence, preservesEarnedXp]
+      properties:
+        questId: { type: string, pattern: '^[a-f0-9]{32}$' }
+        title: { type: string, minLength: 1, maxLength: 100 }
+        kind: { type: string, enum: [goal, project, quest] }
+        xp: { type: integer, minimum: 1, maximum: 1000 }
+        dueDate: { type: [string, 'null'], format: date }
+        recurrence: { type: string, enum: [none, daily, weekly, monthly] }
+        parentTitle: { type: [string, 'null'], maxLength: 100 }
+        stopsRecurrence: { type: boolean, description: True for a recurring trial. No future occurrence will be generated. }
+        preservesEarnedXp: { const: true }
+    QuestDeleteResult:
+      type: object
+      additionalProperties: false
+      required: [questId, deleted]
+      properties:
+        questId: { type: string, pattern: '^[a-f0-9]{32}$' }
+        deleted: { const: true }
+    QuestDeleteProposal:
+      type: object
+      additionalProperties: false
+      required: [type, proposalId, expiresAt, status]
+      properties:
+        type: { const: quest_delete }
+        proposalId: { type: string, format: uuid }
+        expiresAt: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, confirmed, rejected, expired] }
+        preview: { $ref: '#/components/schemas/QuestDeletePreview' }
+        result: { $ref: '#/components/schemas/QuestDeleteResult' }
+      oneOf:
+        - properties: { status: { const: pending } }
+          required: [preview]
+        - properties: { status: { const: confirmed } }
+          required: [result]
+        - properties: { status: { enum: [rejected, expired] } }
+    QuestUpdatePayload:
+      type: object
+      additionalProperties: false
+      required: [questId]
+      minProperties: 2
+      properties:
+        questId: { type: string, pattern: '^[a-f0-9]{32}$' }
+        title: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, maxLength: 1000 }
+        dueDate: { type: [string, 'null'], format: date }
+        xp: { type: integer, minimum: 1, maximum: 1000 }
+        recurrence: { type: string, enum: [none, daily, weekly, monthly] }
+    QuestUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [type, clientProposalId, payload]
+      properties:
+        type: { const: quest_update }
+        clientProposalId: { type: string, format: uuid }
+        payload: { $ref: '#/components/schemas/QuestUpdatePayload' }
+    QuestUpdatePreview:
+      type: object
+      additionalProperties: false
+      required: [before, after, questId]
+      properties:
+        before: { $ref: '#/components/schemas/QuestSnapshot' }
+        after: { $ref: '#/components/schemas/QuestSnapshot' }
+        questId: { type: string, pattern: '^[a-f0-9]{32}$' }
+    QuestUpdateResult:
+      type: object
+      additionalProperties: false
+      required: [questId]
+      properties:
+        questId: { type: string, pattern: '^[a-f0-9]{32}$' }
+    QuestUpdateProposal:
+      type: object
+      additionalProperties: false
+      required: [type, proposalId, expiresAt, status]
+      properties:
+        type: { const: quest_update }
+        proposalId: { type: string, format: uuid }
+        expiresAt: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, confirmed, rejected, expired] }
+        preview: { $ref: '#/components/schemas/QuestUpdatePreview' }
+        result: { $ref: '#/components/schemas/QuestUpdateResult' }
+      oneOf:
+        - properties: { status: { const: pending } }
+          required: [preview]
+        - properties: { status: { const: confirmed } }
+          required: [result]
+        - properties: { status: { enum: [rejected, expired] } }
+    MealUpdatePayload:
+      type: object
+      additionalProperties: false
+      required: [recordId]
+      minProperties: 2
+      properties:
+        recordId: { $ref: '#/components/schemas/RecordId' }
+        description: { type: string, minLength: 1, maxLength: 200 }
+        estimatedKcal: { type: integer, minimum: 0, maximum: 5000 }
+        recordedAt: { $ref: '#/components/schemas/EditTime' }
+    MealUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [type, clientProposalId, payload]
+      properties:
+        type: { const: meal_update }
+        clientProposalId: { type: string, format: uuid }
+        payload: { $ref: '#/components/schemas/MealUpdatePayload' }
+    MealUpdatePreview:
+      type: object
+      additionalProperties: false
+      required: [before, after, impact, judgment]
+      properties:
+        before: { $ref: '#/components/schemas/MealSnapshot' }
+        after: { $ref: '#/components/schemas/MealSnapshot' }
+        impact: { $ref: '#/components/schemas/MealImpact' }
+        judgment: { const: preserved }
+    MealUpdateResult:
+      type: object
+      additionalProperties: false
+      required: [recordId]
+      properties:
+        recordId: { $ref: '#/components/schemas/RecordId' }
+    MealUpdateProposal:
+      type: object
+      additionalProperties: false
+      required: [type, proposalId, expiresAt, status]
+      properties:
+        type: { const: meal_update }
+        proposalId: { type: string, format: uuid }
+        expiresAt: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, confirmed, rejected, expired] }
+        preview: { $ref: '#/components/schemas/MealUpdatePreview' }
+        result: { $ref: '#/components/schemas/MealUpdateResult' }
+      oneOf:
+        - properties: { status: { const: pending } }
+          required: [preview]
+        - properties: { status: { const: confirmed } }
+          required: [result]
+        - properties: { status: { enum: [rejected, expired] } }
+    ExerciseUpdatePayload:
+      type: object
+      additionalProperties: false
+      required: [recordId]
+      minProperties: 2
+      properties:
+        recordId: { $ref: '#/components/schemas/RecordId' }
+        activity: { type: string, minLength: 1, maxLength: 100 }
+        minutes: { type: number, minimum: 1, maximum: 1440 }
+        mets: { type: number, minimum: 1, maximum: 25 }
+        recordedAt: { $ref: '#/components/schemas/EditTime' }
+    ExerciseUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [type, clientProposalId, payload]
+      properties:
+        type: { const: exercise_update }
+        clientProposalId: { type: string, format: uuid }
+        payload: { $ref: '#/components/schemas/ExerciseUpdatePayload' }
+    ExerciseUpdatePreview:
+      type: object
+      additionalProperties: false
+      required: [before, after, impact]
+      properties:
+        before: { $ref: '#/components/schemas/ExerciseSnapshot' }
+        after: { $ref: '#/components/schemas/ExerciseSnapshot' }
+        impact: { $ref: '#/components/schemas/ExerciseImpact' }
+    ExerciseUpdateResult:
+      type: object
+      additionalProperties: false
+      required: [recordId, kcal, blessing]
+      properties:
+        recordId: { $ref: '#/components/schemas/RecordId' }
+        kcal: { $ref: '#/components/schemas/Count' }
+        blessing: { type: integer, minimum: 1, maximum: 100 }
+    ExerciseUpdateProposal:
+      type: object
+      additionalProperties: false
+      required: [type, proposalId, expiresAt, status]
+      properties:
+        type: { const: exercise_update }
+        proposalId: { type: string, format: uuid }
+        expiresAt: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, confirmed, rejected, expired] }
+        preview: { $ref: '#/components/schemas/ExerciseUpdatePreview' }
+        result: { $ref: '#/components/schemas/ExerciseUpdateResult' }
+      oneOf:
+        - properties: { status: { const: pending } }
+          required: [preview]
+        - properties: { status: { const: confirmed } }
+          required: [result]
+        - properties: { status: { enum: [rejected, expired] } }
+    WeightUpdatePayload:
+      type: object
+      additionalProperties: false
+      required: [recordId]
+      minProperties: 2
+      properties:
+        recordId: { $ref: '#/components/schemas/RecordId' }
+        kg: { type: number, minimum: 1, maximum: 500, multipleOf: 0.01 }
+        recordedAt: { $ref: '#/components/schemas/EditTime' }
+    WeightUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [type, clientProposalId, payload]
+      properties:
+        type: { const: weight_update }
+        clientProposalId: { type: string, format: uuid }
+        payload: { $ref: '#/components/schemas/WeightUpdatePayload' }
+    WeightUpdatePreview:
+      type: object
+      additionalProperties: false
+      required: [before, after, impact]
+      properties:
+        before: { $ref: '#/components/schemas/WeightSnapshot' }
+        after: { $ref: '#/components/schemas/WeightSnapshot' }
+        impact: { $ref: '#/components/schemas/WeightImpact' }
+    WeightUpdateResult:
+      type: object
+      additionalProperties: false
+      required: [recordId]
+      properties:
+        recordId: { $ref: '#/components/schemas/RecordId' }
+    WeightUpdateProposal:
+      type: object
+      additionalProperties: false
+      required: [type, proposalId, expiresAt, status]
+      properties:
+        type: { const: weight_update }
+        proposalId: { type: string, format: uuid }
+        expiresAt: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, confirmed, rejected, expired] }
+        preview: { $ref: '#/components/schemas/WeightUpdatePreview' }
+        result: { $ref: '#/components/schemas/WeightUpdateResult' }
+      oneOf:
+        - properties: { status: { const: pending } }
+          required: [preview]
+        - properties: { status: { const: confirmed } }
+          required: [result]
+        - properties: { status: { enum: [rejected, expired] } }
+    RecordDeletePayload:
+      type: object
+      additionalProperties: false
+      required: [recordId, recordType]
+      minProperties: 2
+      properties:
+        recordId: { $ref: '#/components/schemas/RecordId' }
+        recordType: { type: string, enum: [meal, exercise, weight] }
+    RecordDeleteRequest:
+      type: object
+      additionalProperties: false
+      required: [type, clientProposalId, payload]
+      properties:
+        type: { const: record_delete }
+        clientProposalId: { type: string, format: uuid }
+        payload: { $ref: '#/components/schemas/RecordDeletePayload' }
+    RecordDeletePreview:
+      type: object
+      additionalProperties: false
+      required: [before, after, impact]
+      properties:
+        before: { $ref: '#/components/schemas/RecordSnapshot' }
+        after: { $ref: '#/components/schemas/RecordSnapshot' }
+        impact: { $ref: '#/components/schemas/RecordImpact' }
+        judgment: { const: preserved }
+    RecordDeleteResult:
+      type: object
+      additionalProperties: false
+      required: [recordId]
+      properties:
+        recordId: { $ref: '#/components/schemas/RecordId' }
+    RecordDeleteProposal:
+      type: object
+      additionalProperties: false
+      required: [type, proposalId, expiresAt, status]
+      properties:
+        type: { const: record_delete }
+        proposalId: { type: string, format: uuid }
+        expiresAt: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, confirmed, rejected, expired] }
+        preview: { $ref: '#/components/schemas/RecordDeletePreview' }
+        result: { $ref: '#/components/schemas/RecordDeleteResult' }
+      oneOf:
+        - properties: { status: { const: pending } }
+          required: [preview]
+        - properties: { status: { const: confirmed } }
+          required: [result]
+        - properties: { status: { enum: [rejected, expired] } }
