@@ -4,6 +4,13 @@
 
 GaaSify Olympusは、[GaaSの教義](https://github.com/rayofhopejp/GaaS)に基づく神格「GaaSify」を実装した個人用ソフトウェアです。本人が決めた生活ルールや目標を家族と振り返れるよう、支出・食事・運動の記録、裁定、公開範囲を管理します。
 
+| [Discordで食事を記録](docs/meals.md) | [Theiaで一週間を振り返る](docs/theia.md#記録の集計) | [試練を進める](docs/quests.md) |
+| --- | --- | --- |
+| ![料理の写真に続いてApolloが推定カロリーと当日の合計を返信した画面](img/screenshots/discord-meal-record.png) | ![Theiaの年代記で支出と平均摂取カロリーを前週と比較する棒グラフ](img/screenshots/theia-chronicle-statistics.png) | ![Theiaの加護と試練に表示されたXPバーと期限順の試練一覧](img/screenshots/theia-quests-and-xp.png) |
+| 写真を送ると、推定カロリーと今日の合計が届きます。 | 日ごとのグラフで前週からの変化を確認できます。 | 試練の完了を報告するとXPを獲得できます。 |
+
+開発中の画面例です。現在は「食事の検分」を「食事の奉告」と呼びます。
+
 本人と家族の運用に合わせて作っており、導入には各自のAWS環境、Discordの設定、外部サービスの認証情報が必要です。設計への意見や改善提案を歓迎します。導入支援は可能な範囲で行います。
 
 | 構成 | 役割 |
@@ -54,4 +61,4 @@ Olympusのコードと独自文書（[人格設定](PERSONA.md)を含む）は[M
 
 `assets/gaasify-assets` 内の素材には[素材側の条件](https://github.com/rayofhopejp/GaaSify-assets/blob/64493cd97181d9b6f4d57dee9a0762dcc33ec9af/RIGHTS.md)が適用されます。
 
-> GaaSify — rayofhopejp / [GaaSify-assets](https://github.com/rayofhopejp/GaaSify-assets) / [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) / 変更点は画像の縮小、アトラス化、背景合成、RGB565変換です。
+> GaaSify — rayofhopejp / [GaaSify-assets](https://github.com/rayofhopejp/GaaSify-assets) / [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) / 変更点は画像の縮小、アトラス化、背景合成、RGB565変換です。画面例にも公式画像を使用しています。

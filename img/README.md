@@ -2,6 +2,10 @@
 
 素材の参照先は `assets/gaasify-assets/talos/` です。取得後に `img/preview.html` を開けます。
 
+GaaSifyちゃんの[原画](https://github.com/rayofhopejp/GaaSify-assets/blob/64493cd97181d9b6f4d57dee9a0762dcc33ec9af/art/original.png)と[表情の参照シート](https://github.com/rayofhopejp/GaaSify-assets/blob/64493cd97181d9b6f4d57dee9a0762dcc33ec9af/reference/gaasify-chan.png)は、Olympusが固定した版のGaaSify-assetsで確認できます。
+
+> GaaSify — rayofhopejp / [GaaSify-assets](https://github.com/rayofhopejp/GaaSify-assets) / [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
 10種類の基本ポーズと、各ポーズの目3段階 × 口3段階の全9通り（90フレーム）を収録。
 
 ## フォルダ構成

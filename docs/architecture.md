@@ -16,3 +16,9 @@ SESから暗号化S3に原文を保存し、SQSには受信IDと時刻を送り�
 TheiaはCognitoの本人・家族アカウントを使い、セッションを端末ごとに管理します。Muse、日誌、Talosは別々の認証を使います。[外部AIとOlympusの役割分担](adr/0028-muse-gadget.md)を参照してください。
 
 [OpenAPI](muse.openapi.yaml)は手書きの契約です。Muse・Talos・日誌の各定義は、対応するハンドラーと[結合テスト](../tests/integration/)を照合して更新します。CDKの生成物は `npm run synth` で再生成します。旧v1のMockは回帰用に残しています。
+
+## 構成図
+
+![GmailからAWSへのメール転送、Discord・Theia・Talos・Museの接続と外部AIの利用を示す概略図](../img/gaasify-olympus-architecture.png)
+
+開発中の概略図です。現行の[受信処理](../infra/bot-stack.ts)では、SESが原文をS3に保存してから受信Lambdaを呼びます。LambdaがSQSに受信IDと時刻を送り、ワーカーがS3から原文を読みます。
