@@ -22,6 +22,7 @@ export interface DefenseCase extends SpendingAmount {
   notificationEpoch: number;
   monitoringSince: number;
   state: 'sending' | 'open' | 'queued' | 'reviewing' | 'closed' | 'held' | 'cancelled';
+  cancelledByExclusion?: true;
   submittedAt?: number;
   explanation?: string;
   interaction?: string;

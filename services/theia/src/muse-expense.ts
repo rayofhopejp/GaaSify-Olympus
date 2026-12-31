@@ -1,12 +1,15 @@
 import type { BotConfig, MailCategory } from '@gaasify/contracts/bot';
+import { parseBotConfig } from '@gaasify/contracts/bot';
 import type { Condition, SpendingEvent, StoreChange, Write } from '@gaasify/ports/bot';
+import type { DefenseCase } from '../../bot/src/defense.js';
 import { MailBot, opaque } from '../../bot/src/core.js';
 import { identifyDuplicates, merchantHash } from '../../bot/src/duplicates.js';
 import { occurrence } from '../../bot/src/occurrence.js';
 import { Conflict, validDate } from './history.js';
 import type { Records } from './history.js';
 import { localTime, zoneOffset } from './model.js';
-import { publicText } from './muse-records.js';
+import type { Entry } from './model.js';
+import { publicExpense, publicText } from './muse-records.js';
 import { invalid, numeric, object, ProposalError, text } from './muse-validation.js';
 
 const categories = new Map<string, MailCategory>([
@@ -83,4 +86,89 @@ export async function applyExpense(records: Records, draft: Awaited<ReturnType<t
   if (await records.store.commit(conditions, writes, [], [approve(result)])) return;
   if (await records.store.get(externalKey)) throw duplicate();
   throw new Conflict();
+}
+
+export function parseExpenseUpdate(raw: unknown): { recordId: string; category?: MailCategory; excluded?: boolean; note?: string } {
+  const p = object(raw, ['recordId', 'category', 'excluded', 'note']);
+  const recordId = text(p.recordId, 64);
+  if (!/^[a-f0-9]{64}$/.test(recordId) || Object.keys(p).length < 2) invalid();
+  const category = p.category === 'other' ? 'custom' as const : p.category;
+  if (category !== undefined && category !== 'delivery' && category !== 'purchase' &&
+      category !== 'payment' && category !== 'custom') return invalid();
+  const excluded = p.excluded;
+  if (excluded !== undefined && typeof excluded !== 'boolean') return invalid();
+  const note = p.note === undefined || p.note === '' ? p.note : safeLabel(p.note, 1000);
+  // DynamoDB rejects undefined values in nested maps, including a proposal's patch.
+  return { recordId, ...(category !== undefined ? { category } : {}),
+    ...(excluded !== undefined ? { excluded } : {}), ...(note !== undefined ? { note } : {}) } as const;
+}
+
+type ExpenseUpdate = ReturnType<typeof parseExpenseUpdate>;
+
+async function expenseTarget(records: Records, recordId: string) {
+  const settings = await records.store.get('CONFIG');
+  if (!settings) throw new Conflict();
+  const config = parseBotConfig(settings.value);
+  const { revision } = settings;
+  const history = await records.read(true);
+  const entry = history.entries.find(e => e.id === recordId);
+  const before = entry && publicExpense(entry, config.notificationFields, history.timezone);
+  if (!entry || !before) throw new ProposalError('record_not_found', 404);
+  const row = entry.defense && await records.store.get<DefenseCase>('CASE#' + entry.defense.caseId);
+  if (entry.defense && (!row || !!row.value.judgment !== (before.judgment === 'judged') ||
+      (row.value.state === 'cancelled') !== !!entry.defense.cancelled)) throw new Conflict();
+  if (history.epoch !== (config.clearedAt ?? 0) || (await records.store.get('CONFIG'))?.revision !== revision) throw new Conflict();
+  const caseGuard = row ? { key: row.key, revision: row.revision } : null;
+  return { entry, before, config, revision, caseGuard, epoch: history.epoch };
+}
+
+function updatedExpense(entry: Entry, patch: ExpenseUpdate) {
+  const excluded = patch.excluded === undefined ? entry.excluded : patch.excluded ? entry.excluded ?? 'other' : null;
+  return { ...entry, category: patch.category ?? entry.category, excluded, note: patch.note ?? entry.note };
+}
+
+export async function planExpenseUpdate(records: Records, patch: ExpenseUpdate) {
+  const { entry, before, config, revision, caseGuard, epoch } = await expenseTarget(records, patch.recordId);
+  const next = updatedExpense(entry, patch);
+  const after = publicExpense(next, config.notificationFields, config.defense.timezone)!;
+  const closing = before.judgment === 'pending' && after.excluded;
+  if (closing) {
+    after.judgment = 'none';
+    after.closedByExclusion = true;
+  }
+  const judgment = closing ? 'close_by_exclusion' : before.judgment === 'judged' ? 'preserve_judgment' :
+    before.excluded && !after.excluded ? 'restore_without_reopening' : 'unchanged';
+  const countDelta = Number(before.excluded) - Number(after.excluded);
+  const amountDelta = before.amount === null ? null : countDelta ? countDelta * before.amount : 0;
+  const byCategory = [];
+  if (before.category !== after.category || countDelta) {
+    if (!before.excluded) byCategory.push({ category: before.category, countDelta: -1, amountDelta: before.amount === null ? null : -before.amount });
+    if (!after.excluded) byCategory.push({ category: after.category, countDelta: 1, amountDelta: after.amount });
+  }
+  // A previous note is private. Only echo the new text supplied in this proposal.
+  const preview = { before: { ...before, hasNote: !!entry.note },
+    after: { ...after, hasNote: !!next.note, ...(patch.note !== undefined ? { note: patch.note } : {}) },
+    impact: { countDelta, amountDelta, currency: before.currency, byCategory }, judgment };
+  return { type: 'expense_update' as const, preview, patch, revision, epoch, caseGuard, recordRevision: entry.revision };
+}
+
+type ExpenseUpdatePlan = Awaited<ReturnType<typeof planExpenseUpdate>>;
+
+export async function checkExpenseUpdate(records: Records, draft: ExpenseUpdatePlan) {
+  const target = await expenseTarget(records, draft.patch.recordId);
+  if (target.revision !== draft.revision || target.epoch !== draft.epoch || target.entry.revision !== draft.recordRevision ||
+      target.caseGuard?.key !== draft.caseGuard?.key || target.caseGuard?.revision !== draft.caseGuard?.revision) throw new Conflict();
+  return target;
+}
+
+export async function applyExpenseUpdate(records: Records, draft: ExpenseUpdatePlan, operation: string,
+  approve: (result: { recordId: string }) => StoreChange) {
+  const { entry, before, caseGuard } = await checkExpenseUpdate(records, draft);
+  const { id, revision, title, value, currency, occurredAt, category, note, excluded } = updatedExpense(entry, draft.patch);
+  await records.save({ schemaVersion: '2.0', operation, epoch: draft.epoch, id, revision, title, value, currency, occurredAt,
+    category, note, excluded }, undefined, {
+    guards: [{ key: 'CONFIG', revision: draft.revision }],
+    ...(caseGuard && before.judgment === 'pending' ? { expenseCase: caseGuard } : {}),
+    commit: () => approve({ recordId: id }),
+  });
 }

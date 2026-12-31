@@ -5,7 +5,7 @@ import { entryKey, listEntries, publicEntry } from '../../bot/src/chronicle.js';
 import type { StoredEntry } from '../../bot/src/chronicle.js';
 import { eventKey, eventPrefix, headKey, retentionMs } from '../../bot/src/muse-events.js';
 import type { EventHead, EventRow } from '../../bot/src/muse-events.js';
-import { publicRecord } from './muse-records.js';
+import { publicExpense, publicRecord } from './muse-records.js';
 import { Conflict, validDate } from './history.js';
 import type { Records } from './history.js';
 import { currencies, entriesInRange, group, latestMeasurement, localDate, localTime,
@@ -90,9 +90,19 @@ export async function hospitalReport(records: Records, params: URLSearchParams, 
 export async function publicRecords(records: Records, params: URLSearchParams, now: number) {
   const limit = limitOf(params, 100, 50);
   const type = params.get('type');
-  if (type !== null && !['meal', 'exercise', 'weight'].includes(type)) throw new InvalidQuery();
+  if (type !== null && !['meal', 'exercise', 'weight', 'expense'].includes(type)) throw new InvalidQuery();
+  const config = type === 'expense' ? await records.store.get('CONFIG') : null;
   const history = await records.read(true);
   const { from, to } = dates(params, localTime(now, history.timezone).slice(0, 10));
+  if (type === 'expense') {
+    if (!config || (await records.store.get('CONFIG'))?.revision !== config.revision) throw new Conflict();
+    const { notificationFields } = parseBotConfig(config.value);
+    const expenses = entriesInRange(history, from, to).flatMap(entry => {
+      const item = publicExpense(entry, notificationFields, history.timezone);
+      return item ? [item] : [];
+    });
+    return { records: expenses.slice(0, limit) };
+  }
   const entries = entriesInRange(history, from, to).filter(e => !type || e.category === type);
   return { records: entries.flatMap(e => {
     const item = publicRecord(e);

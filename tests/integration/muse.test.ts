@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { marshall } from '@aws-sdk/util-dynamodb';
 import { DiscordBotNotifier, MemoryBotStore } from '@gaasify/adapters/bot';
 import type { Change, Draft } from '@gaasify/contracts/quest';
 import type { MealAI } from '@gaasify/ports/bot';
@@ -1011,4 +1012,147 @@ test('Muse deletion respects the same expiry, rejection and write guard as other
   await change('disable_write');
   assert.equal((await post(proposal('quest_delete', { questId }))).status, 403);
   assert.equal((await records.quests.read()).nodes.length, 1);
+});
+
+test('expense_update previews and reverses a single exclusion without reopening its deadline', async () => {
+  const { bot, store, propose, confirm, view, send, records, advance, integration } = await expenses();
+  advance(5 * day);
+  const date = '2026-12-31';
+  const period = '?from=2026-12-01&to=' + date;
+  const list = async () => (await (await send('records' + period + '&type=expense')).json()).records;
+  const summary = async () => (await (await send('summary' + period)).json()).spending;
+  const input = await propose('expense_record', { ...expense, date, amount: 50000, transactionTime: '09:00' });
+  const { recordId, caseId } = (await (await confirm(input.proposalId)).json()).result;
+  await store.commit([], [{ key: 'SPEND#legacy', value: { category: 'payment', receivedAt: Date.parse(date),
+    amountJPY: 56000, title: secretText, note: secretText } }]);
+  await bot.flush({ async send() {} });
+  assert.equal((await list()).length, 2);
+  const entry = (await list()).find((r: { recordId: string }) => r.recordId === recordId);
+  assert.equal(entry.recordedAt, Date.parse('2026-12-31T09:00:00+09:00'));
+  assert.deepEqual({ ...entry, recordedAt: 0 }, { recordId, type: 'expense', date, recordedAt: 0, amount: 50000, currency: 'JPY',
+    description: '課金・支払い', category: 'payment', excluded: false, judgment: 'pending', closedByExclusion: false });
+  clean(await list());
+  const before = await summary();
+  assert.equal(before[0].totals.JPY, 106000);
+  const note = 'ふるさと納税（税金前払い）';
+  const edit = await propose('expense_update', { recordId, category: 'other', excluded: true, note });
+  const stale = await propose('expense_update', { recordId, category: 'purchase' });
+  assert.equal(edit.preview.before.excluded, false);
+  assert.equal(edit.preview.after.category, 'custom');
+  assert.equal(edit.preview.after.excluded, true);
+  assert.equal(edit.preview.after.note, note);
+  assert.equal(edit.preview.judgment, 'close_by_exclusion');
+  assert.deepEqual(edit.preview.impact, { countDelta: -1, currency: 'JPY', amountDelta: -50000,
+    byCategory: [{ category: 'payment', countDelta: -1, amountDelta: -50000 }] });
+  assert.deepEqual(await summary(), before);
+  assert.equal((await store.query('DUE#')).length, 1);
+  const result = await (await confirm(edit.proposalId)).json();
+  assert.deepEqual(result.result, { recordId });
+  assert.deepEqual(await (await confirm(edit.proposalId)).json(), result);
+  for (const request of [view, confirm]) {
+    const response = await request(stale.proposalId);
+    assert.equal(response.status, 409);
+    assert.equal((await response.json()).error, 'proposal_conflict');
+  }
+  assert.equal((await summary())[0].totals.JPY, 56000);
+  assert.equal((await list()).length, 2);
+  assert.ok((await list()).find((r: { recordId: string }) => r.recordId === recordId).closedByExclusion);
+  assert.equal((await records.read()).entries.find(e => e.id === recordId)?.note, note);
+  assert.equal((await store.get<{ state: string }>('CASE#' + caseId))?.value.state, 'cancelled');
+  assert.equal((await store.query('DUE#')).length, 0);
+  assert.ok(!JSON.stringify(await integration.query('MUSE#AUDIT#')).includes(note));
+  const restore = await propose('expense_update', { recordId, excluded: false });
+  const pending = await integration.get('MUSE#DRAFT#' + restore.proposalId);
+  assert.ok(pending);
+  assert.doesNotThrow(() => marshall({ value: pending.value }));
+  assert.equal(restore.preview.judgment, 'restore_without_reopening');
+  assert.equal(restore.preview.impact.amountDelta, 50000);
+  assert.equal((await confirm(restore.proposalId)).status, 200);
+  assert.equal((await summary()).find((r: { category: string }) => r.category === 'custom').totals.JPY, 50000);
+  advance(2 * 3600000);
+  await bot.checkDeadlines({ estimateMicros: () => 1, async judge() { throw new Error(); } });
+  assert.equal((await records.read()).scores.length, 0);
+  assert.deepEqual((await (await send('defense-cases')).json()).cases, []);
+  assert.equal((await store.query('CASE#')).length, 1);
+});
+
+test('legacy expenses preserve judged cases, redact old notes and respect amount and category permissions', async () => {
+  const { store, bot, propose, confirm, post, send, records, advance } = await expenses();
+  const sourceKey = 'SPEND#legacy';
+  const recordId = createHash('sha256').update(sourceKey).digest('hex');
+  const caseRow = { sourceKey, id: 'legacy', category: 'purchase', openedAt: NOW, decidedAt: NOW, state: 'closed',
+    judgment: { score: 27, rationale: secretText }, explanation: secretText, amountJPY: null };
+  await store.commit([], [{ key: sourceKey, value: { category: 'purchase', receivedAt: NOW, amountJPY: null,
+    foreignAmount: { currency: 'USD', minorUnits: 1234 }, title: secretText, note: secretText } },
+    { key: 'CASE#legacy', value: caseRow }]);
+  const move = await propose('expense_update', { recordId, category: 'custom' });
+  assert.equal(move.preview.judgment, 'preserve_judgment');
+  assert.equal(move.preview.impact.amountDelta, 0);
+  assert.deepEqual(move.preview.impact.byCategory.map((r: { amountDelta: number }) => r.amountDelta), [-12.34, 12.34]);
+  clean(move);
+  assert.equal((await confirm(move.proposalId)).status, 200);
+  const hide = await propose('expense_update', { recordId, excluded: true });
+  assert.equal(hide.preview.impact.amountDelta, -12.34);
+  assert.equal((await confirm(hide.proposalId)).status, 200);
+  assert.deepEqual((await store.get('CASE#legacy'))?.value, caseRow);
+  assert.equal((await records.read()).scores[0]?.points, 27);
+  assert.equal((await records.read()).entries[0]?.note, secretText);
+  await bot.command('owner', 'owner', 'visibility', { action: 'fields', value: 'category' });
+  const list = (await (await send('records?type=expense')).json()).records;
+  clean(list);
+  assert.equal(list[0].amount, null);
+  assert.equal(list[0].currency, null);
+  const restore = await propose('expense_update', { recordId, excluded: false });
+  assert.equal(restore.preview.impact.amountDelta, null);
+  await bot.command('owner', 'owner', 'hide-category', { action: 'fields', value: 'amount' });
+  assert.equal((await confirm(restore.proposalId)).status, 409);
+  assert.equal((await (await send('records?type=expense')).json()).records[0].category, 'spend');
+  advance(60000);
+  for (const payload of [{ recordId }, { recordId, excluded: 'true' }, { recordId, category: 'meal' },
+    { recordId, note: '住所: 東京都' }, { recordId, amount: 1 }]) {
+    const response = await post(proposal('expense_update', payload));
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).error, 'invalid_payload');
+  }
+  const missing = await post(proposal('expense_update', { recordId: 'a'.repeat(64), excluded: true }));
+  assert.equal(missing.status, 404);
+  assert.equal((await missing.json()).error, 'record_not_found');
+});
+
+test('a pending expense cannot be judged after exclusion, including an in-flight review', async () => {
+  const { bot, store, records, propose, confirm, send } = await expenses();
+  const draft = await propose('expense_record', expense);
+  const { recordId, caseId } = (await (await confirm(draft.proposalId)).json()).result;
+  await bot.flush({ async send() {} });
+  const stale = await propose('expense_update', { recordId, excluded: true });
+  const defense = await propose('defense', { caseId, text: '税金の前払い' });
+  assert.equal((await confirm(defense.proposalId)).status, 200);
+  assert.equal((await confirm(stale.proposalId)).status, 409);
+  let reviewed = false;
+  await bot.checkDeadlines({ estimateMicros: () => 1000, async judge() {
+    reviewed = true;
+    const current = await propose('expense_update', { recordId, excluded: true });
+    assert.equal((await confirm(current.proposalId)).status, 200);
+    return { result: { score: 30, reason: 'excess', rationale: 'テスト' }, inputTokens: 1, outputTokens: 1 };
+  } });
+  assert.ok(reviewed);
+  assert.equal((await records.read()).scores.length, 0);
+  assert.equal((await store.query('DUE#')).length, 0);
+  assert.deepEqual((await (await send('events')).json()).events, []);
+});
+
+test('exclusion before delivery cancels the button and failed confirmation leaves the case intact', async () => {
+  const { bot, store, integration, propose, confirm, send } = await expenses();
+  const draft = await propose('expense_record', expense);
+  const { recordId, caseId } = (await (await confirm(draft.proposalId)).json()).result;
+  const edit = await propose('expense_update', { recordId, excluded: true });
+  integration.failNextCommit = true;
+  assert.equal((await confirm(edit.proposalId)).status, 503);
+  assert.equal((await store.get<{ state: string }>('CASE#' + caseId))?.value.state, 'sending');
+  assert.equal((await (await send('records?type=expense')).json()).records[0].excluded, false);
+  assert.equal((await confirm(edit.proposalId)).status, 200);
+  let sent = 0;
+  await bot.flush({ async send() { sent++; } });
+  assert.equal(sent, 0);
+  assert.equal((await store.query('DUE#')).length, 0);
 });

@@ -27,6 +27,8 @@ export interface Registration {
 
 export interface Explanation {
   caseId: string;
+  cancelled?: boolean;
+  cancelledByExclusion?: true;
   openedAt: number;
   subject: string;
   submittedAt: number | null;

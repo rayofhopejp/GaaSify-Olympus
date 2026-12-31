@@ -75,6 +75,7 @@ interface Overlay extends Fields { exercise?: Entry['exercise']; visibility?: En
 function explanation(item: DefenseCase, late?: LateExplanation): Explanation {
   const subject = categories[item.category] + ' ' + (item.meal ? item.meal.kcal + ' kcal' : formatAmount(item));
   return { caseId: item.id, openedAt: item.openedAt, subject, submittedAt: item.submittedAt ?? late?.submittedAt ?? null,
+    ...(item.state === 'cancelled' ? { cancelled: true, ...(item.cancelledByExclusion ? { cancelledByExclusion: true as const } : {}) } : {}),
     explanation: item.explanation ?? late?.explanation ?? '', late: !item.explanation && !!late,
     score: item.judgment?.score ?? null, rationale: item.judgment?.rationale ?? '', decidedAt: item.decidedAt ?? null };
 }
@@ -603,6 +604,7 @@ export class Records {
   async save(raw: unknown, reviewId?: string, approved?: {
     guards: Condition[];
     exercise?: Entry['exercise'];
+    expenseCase?: Condition;
     commit: () => StoreChange;
   }): Promise<string> {
     if (!validate(raw)) throw new InvalidEdit();
@@ -643,6 +645,25 @@ export class Records {
         if (!same) conditions.push(guard);
       }
     }
+    const deletes: string[] = [];
+    if (approved?.expenseCase) {
+      const guard = approved.expenseCase;
+      const row = await this.store.get<DefenseCase>(guard.key);
+      if (kind !== 'spend' || !existing || !row || row.revision !== guard.revision ||
+          row.value.id !== existing.defense?.caseId || row.value.judgment || row.value.state === 'cancelled') throw new Conflict();
+      conditions.push(guard);
+      if (fields.excluded) {
+        // Cancel the worker's claim before it can publish a judgment, even if it is already reviewing.
+        const due = await this.store.get('DUE#' + row.value.id);
+        if (due) {
+          conditions.push({ key: due.key, revision: due.revision });
+          deletes.push(due.key);
+        }
+        writes.push({ key: row.key, value: { ...row.value, state: 'cancelled', cancelledByExclusion: true, decidedAt: value.updatedAt } });
+      } else if (fields.category !== existing.category) {
+        writes.push({ key: row.key, value: { ...row.value, category: fields.category } });
+      }
+    }
     if (fields.category === 'meal') {
       const marker = await this.store.get(mealRevisionKey);
       const guard = conditions.find(c => c.key === mealRevisionKey);
@@ -662,7 +683,7 @@ export class Records {
       conditions.push({ key: mail.key, revision: mail.revision }, { key: reviewKey, revision: null });
       writes.push({ key: reviewKey, value: { at: this.now(), entryId: target } });
     }
-    const saved = await this.store.commit(conditions, writes, [], approved ? [approved.commit()] : []);
+    const saved = await this.store.commit(conditions, writes, deletes, approved ? [approved.commit()] : []);
     if (!saved && (await this.store.get<{ digest: string }>(opKey))?.value.digest !== digest) throw new Conflict();
     return target;
   }

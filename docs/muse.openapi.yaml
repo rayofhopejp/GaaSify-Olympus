@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: GaaSify Muse
-  version: 1.9.1
+  version: 1.10.0
   description: >
     Use the existing Theia HTTPS origin and only the Authorization header.
     Writing is off by default. Confirm only after explicit user approval of the exact preview.
@@ -40,7 +40,7 @@ paths:
   /api/v1/muse/records:
     get:
       operationId: readMuseRecords
-      description: Active family-visible activity records, newest first. Local dates use the meal cutoff for meals. Defaults to the last seven days. Maximum 92 days.
+      description: Family-visible records, newest first. Use type=expense to list spending including exclusions. Without a type, only active meals, exercise and weight are returned. Local dates use the meal cutoff for meals. Defaults to the last seven days. Maximum 92 days.
       parameters:
         - in: query
           name: from
@@ -50,13 +50,13 @@ paths:
           schema: { type: string, format: date }
         - in: query
           name: type
-          schema: { type: string, enum: [meal, exercise, weight] }
+          schema: { type: string, enum: [meal, exercise, weight, expense] }
         - in: query
           name: limit
           schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
       responses:
         '200':
-          description: Public records without notes, defenses, AI commentary or purchase information.
+          description: Public records without notes, explanations, AI commentary, products, addresses, order numbers or email bodies. Expense fields respect the amount and category settings.
           content:
             application/json:
               schema:
@@ -448,7 +448,7 @@ paths:
   /api/v1/muse/proposals/{proposalId}:
     get:
       operationId: readMuseProposal
-      description: Current state. For an accepted explanation, decision is updated independently of the confirmation receipt.
+      description: Current state. A stale expense update returns 409 proposal_conflict. For an accepted explanation, decision is updated independently of the confirmation receipt.
       parameters:
         - in: path
           name: proposalId
@@ -464,6 +464,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /api/v1/muse/proposals/{proposalId}/confirm:
@@ -523,12 +524,12 @@ components:
     bearer: { type: http, scheme: bearer }
   responses:
     NotFound:
-      description: Missing or deleted item (registry_item_not_found), missing container (registry_container_not_found), missing proposal or other unavailable target.
+      description: Unknown or inaccessible expense (record_not_found), missing or deleted item (registry_item_not_found), missing container (registry_container_not_found), missing proposal or other unavailable target.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     Conflict:
-      description: Stale target, request ID reused for another deletion, nonempty container (registry_container_not_empty), or operation conflict.
+      description: Stale record, case or visibility settings (proposal_conflict), request ID reused for a different edit or deletion, nonempty container (registry_container_not_empty), or operation conflict.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1033,6 +1034,7 @@ components:
         - { $ref: '#/components/schemas/ExerciseRecordRequest' }
         - { $ref: '#/components/schemas/WeightRecordRequest' }
         - { $ref: '#/components/schemas/ExpenseRecordRequest' }
+        - { $ref: '#/components/schemas/ExpenseUpdateRequest' }
         - { $ref: '#/components/schemas/QuestUpdateRequest' }
         - { $ref: '#/components/schemas/QuestDeleteRequest' }
         - { $ref: '#/components/schemas/MealUpdateRequest' }
@@ -1054,6 +1056,7 @@ components:
         - { $ref: '#/components/schemas/ExerciseRecordProposal' }
         - { $ref: '#/components/schemas/WeightRecordProposal' }
         - { $ref: '#/components/schemas/ExpenseRecordProposal' }
+        - { $ref: '#/components/schemas/ExpenseUpdateProposal' }
         - { $ref: '#/components/schemas/QuestUpdateProposal' }
         - { $ref: '#/components/schemas/QuestDeleteProposal' }
         - { $ref: '#/components/schemas/MealUpdateProposal' }
@@ -1446,6 +1449,113 @@ components:
         - { $ref: '#/components/schemas/PublicMeal' }
         - { $ref: '#/components/schemas/PublicExercise' }
         - { $ref: '#/components/schemas/PublicWeight' }
+        - { $ref: '#/components/schemas/PublicExpense' }
+    ExpenseCategory:
+      type: string
+      enum: [delivery, purchase, payment, custom]
+    ExpenseFields:
+      type: object
+      required: [type, recordId, date, recordedAt, amount, currency, category, description, excluded, judgment, closedByExclusion]
+      properties:
+        type: { const: expense }
+        recordId: { $ref: '#/components/schemas/RecordId' }
+        date: { type: string, format: date, description: Local spending date. }
+        recordedAt: { type: integer, format: int64, description: Transaction time in epoch milliseconds or recording time when unknown. }
+        amount: { type: [number, 'null'], description: Major currency units. Null when unknown or hidden. }
+        currency: { type: [string, 'null'], description: Null when amounts are hidden. }
+        category: { type: string, enum: [delivery, purchase, payment, custom, spend], description: spend masks a hidden category. }
+        description: { type: string, description: Fixed public category label. }
+        excluded: { type: boolean }
+        judgment: { type: string, enum: [pending, judged, none] }
+        closedByExclusion: { type: boolean, description: The unjudged case was cancelled by exclusion and remains closed after restoration. }
+    PublicExpense:
+      allOf:
+        - { $ref: '#/components/schemas/ExpenseFields' }
+      unevaluatedProperties: false
+    ExpenseUpdatePayload:
+      type: object
+      additionalProperties: false
+      required: [recordId]
+      minProperties: 2
+      properties:
+        recordId: { $ref: '#/components/schemas/RecordId' }
+        category:
+          description: other is an input alias for custom.
+          oneOf:
+            - { $ref: '#/components/schemas/ExpenseCategory' }
+            - { const: other }
+        excluded: { type: boolean, description: Exclude from spending totals or restore without reopening a case. }
+        note: { type: string, maxLength: 1000, description: Safe replacement note. An empty string clears it. }
+    ExpenseUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [type, clientProposalId, payload]
+      properties:
+        type: { const: expense_update }
+        clientProposalId: { type: string, format: uuid }
+        payload: { $ref: '#/components/schemas/ExpenseUpdatePayload' }
+    ExpenseUpdateSnapshot:
+      allOf:
+        - { $ref: '#/components/schemas/ExpenseFields' }
+        - type: object
+          required: [hasNote]
+          properties:
+            hasNote: { type: boolean }
+            note: { type: string, description: Only the new note in the after preview. Old notes are never returned. }
+      unevaluatedProperties: false
+    ExpenseUpdatePreview:
+      type: object
+      additionalProperties: false
+      required: [before, after, judgment, impact]
+      properties:
+        before: { $ref: '#/components/schemas/ExpenseUpdateSnapshot' }
+        after: { $ref: '#/components/schemas/ExpenseUpdateSnapshot' }
+        judgment:
+          type: string
+          enum: [close_by_exclusion, preserve_judgment, restore_without_reopening, unchanged]
+          description: Judged cases and their points are retained. Restoration never creates or reopens a case.
+        impact:
+          type: object
+          additionalProperties: false
+          required: [countDelta, amountDelta, currency, byCategory]
+          properties:
+            countDelta: { type: integer, minimum: -1, maximum: 1 }
+            amountDelta: { type: [number, 'null'], description: Net change in the spending month in original currency. Null if unknown or hidden. }
+            currency: { type: [string, 'null'] }
+            byCategory:
+              type: array
+              maxItems: 2
+              items:
+                type: object
+                additionalProperties: false
+                required: [category, countDelta, amountDelta]
+                properties:
+                  category: { type: string, enum: [delivery, purchase, payment, custom, spend] }
+                  countDelta: { type: integer, enum: [-1, 1] }
+                  amountDelta: { type: [number, 'null'] }
+    ExpenseUpdateResult:
+      type: object
+      additionalProperties: false
+      required: [recordId]
+      properties:
+        recordId: { $ref: '#/components/schemas/RecordId' }
+    ExpenseUpdateProposal:
+      type: object
+      additionalProperties: false
+      required: [type, proposalId, expiresAt, status]
+      properties:
+        type: { const: expense_update }
+        proposalId: { type: string, format: uuid }
+        expiresAt: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, confirmed, rejected, expired] }
+        preview: { $ref: '#/components/schemas/ExpenseUpdatePreview' }
+        result: { $ref: '#/components/schemas/ExpenseUpdateResult' }
+      oneOf:
+        - properties: { status: { const: pending } }
+          required: [preview]
+        - properties: { status: { const: confirmed } }
+          required: [result]
+        - properties: { status: { enum: [rejected, expired] } }
     RecordSnapshot:
       oneOf:
         - { $ref: '#/components/schemas/MealSnapshot' }

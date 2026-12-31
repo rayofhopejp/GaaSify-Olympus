@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { BotStore, Condition, RecordValue, StoreChange } from '@gaasify/ports/bot';
 import type { DefenseCase } from '../../bot/src/defense.js';
 import { publicRecord } from './muse-records.js';
+import { checkExpenseUpdate } from './muse-expense.js';
 import { Conflict } from './history.js';
 import type { Records } from './history.js';
 import { apply, parseProposal, plan, ProposalError, uuid } from './muse-plan.js';
@@ -70,7 +71,9 @@ export class MuseProposals {
         if (expiresAt <= this.now()) return { ...common, status: 'expired' };
         return { ...common, status, preview: current.preview };
       }
-      if (draft.value.type === 'quest_delete') {
+      if (draft.value.type === 'expense_update') {
+        await checkExpenseUpdate(this.records, draft.value);
+      } else if (draft.value.type === 'quest_delete') {
         const target = await this.records.quests.publicDeletion(draft.value.preview.questId);
         if (!target) throw new ProposalError('quest_not_found', 404);
         if (target.revision !== draft.value.request.revision || target.epoch !== draft.value.request.epoch) throw new Conflict();
@@ -106,7 +109,8 @@ export class MuseProposals {
     if (input.type.startsWith('registry_') && input.type.endsWith('_delete') && !this.writeEnabled) throw new ProposalError('integration_write_disabled', 403);
     const clientKey = 'MUSE#CLIENT#' + hash(this.digest + ':' + input.id);
     const existing = await this.store.get<{ proposalId: string; target?: string }>(clientKey);
-    const target = input.type === 'registry_delete' ? hash(input.payload.itemId) :
+    const target = input.type === 'expense_update' ? hash(JSON.stringify(input.payload)) :
+      input.type === 'registry_delete' ? hash(input.payload.itemId) :
       input.type === 'registry_container_delete' ? hash(input.payload.container) : undefined;
     if (existing) {
       if (existing.value.target !== target) throw new Conflict();

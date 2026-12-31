@@ -725,6 +725,10 @@ export class MailBot {
       if (value.guard !== 'audit' && (disabled || inactive)) {
         await this.store.commit([{ key: pending.key, revision: pending.revision }], [], [pending.key]); continue;
       }
+      if (value.caseId && (await this.store.get<DefenseCase>('CASE#' + value.caseId))?.value.cancelledByExclusion) {
+        await this.store.commit([{ key: pending.key, revision: pending.revision }], [], [pending.key]);
+        continue;
+      }
       const claim = randomUUID();
       if (attempted++ >= limit) break;
       if (!await this.store.commit([{ key: pending.key, revision: pending.revision }], [{ key: pending.key,

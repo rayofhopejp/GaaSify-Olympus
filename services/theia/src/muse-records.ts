@@ -1,7 +1,22 @@
 import { sensitive } from '@gaasify/contracts/chronicle';
 import type { Entry } from './model.js';
+import { categories, currencies, group, localTime, scale } from './model.js';
 
 export type RecordType = 'meal' | 'exercise' | 'weight';
+
+export function publicExpense(entry: Entry, fields: string[], timezone: string) {
+  if (entry.visibility === 'private' || group(entry.category) !== 'spend') return;
+  const recordedAt = entry.occurredAt ?? entry.recordedAt;
+  const category = fields.includes('category') ? entry.category : 'spend' as const;
+  const currency = fields.includes('amountJPY') && currencies.includes(entry.currency) ? entry.currency : null;
+  const judgment = !entry.defense || entry.defense.cancelled ? 'none' as const :
+    entry.defense.score === null ? 'pending' as const : 'judged' as const;
+  // Titles can contain a merchant, a product or an AI summary of the owner's explanation.
+  return { type: 'expense' as const, recordId: entry.id, recordedAt, date: localTime(recordedAt, timezone).slice(0, 10),
+    category, description: category === 'spend' ? '支出' : categories[category],
+    amount: currency && entry.value !== null ? entry.value / scale(currency) : null, currency,
+    excluded: !!entry.excluded, judgment, closedByExclusion: !!entry.defense?.cancelledByExclusion };
+}
 
 // Only titles intended for display are eligible. Never fall back to notes, AI commentary,
 // the original message, or the linked defense and its corrections.

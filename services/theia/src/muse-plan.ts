@@ -13,7 +13,7 @@ import type { Registration } from './model.js';
 import { defenseCases } from './muse-cases.js';
 import { day, dateTime, invalid, numeric, object, ProposalError, text, uuid } from './muse-validation.js';
 import { parseEdit, planEdit, applyEdit } from './muse-edits.js';
-import { parseExpense, planExpense, applyExpense } from './muse-expense.js';
+import { parseExpense, planExpense, applyExpense, parseExpenseUpdate, planExpenseUpdate, applyExpenseUpdate } from './muse-expense.js';
 import type { ExpenseResult } from './muse-expense.js';
 import { publicText } from './muse-records.js';
 import { registryInput, registryPlan, registryApply } from './registry-muse.js';
@@ -33,6 +33,7 @@ export function parseProposal(raw: unknown) {
     case 'registry_pending':
     case 'registry_feedback': return registryInput(type, id, payload);
     case 'expense_record': return { id, type, payload: parseExpense(payload) } as const;
+    case 'expense_update': return { id, type, payload: parseExpenseUpdate(payload) } as const;
     case 'quest_create': {
       const p = object(payload, ['title', 'kind', 'parentId', 'dueDate', 'xp', 'recurrence']);
       const { kind, parentId = null, dueDate = null, recurrence = 'none' } = p;
@@ -87,6 +88,7 @@ export async function plan(records: Records, input: Input, operation: string, no
   if (input.type === 'registry_container_delete' || input.type === 'registry_delete' || input.type === 'registry_create' || input.type === 'registry_import' || input.type === 'registry_feedback' || input.type === 'registry_pending') {
     return registryPlan(new Registry(records.store, () => now), access, input);
   }
+  if (input.type === 'expense_update') return planExpenseUpdate(records, input.payload);
   const bot = new MailBot(records.store, { now: () => now });
   const { value: config, revision } = await bot.configRecord();
   const epoch = config.clearedAt ?? 0;
@@ -177,6 +179,7 @@ export async function apply(records: Records, draft: Plan, operation: string, no
     return registryApply(new Registry(records.store, now), access, draft, approve);
   }
   if (draft.type === 'expense_record') return applyExpense(records, draft, now, approve);
+  if (draft.type === 'expense_update') return applyExpenseUpdate(records, draft, operation, approve);
   if (draft.type === 'quest_delete') {
     await records.quests.change(draft.request, result => approve({ questId: result.id, deleted: true }));
     return;
