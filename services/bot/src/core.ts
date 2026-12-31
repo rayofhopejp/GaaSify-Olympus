@@ -290,7 +290,9 @@ export class MailBot {
     if (!config?.value.clearing) return false;
     const lock = { key: 'CONFIG', revision: config.revision };
     for (let batch = 0; batch < 10; batch++) {
-      const rows = (await this.store.query('')).filter(item => item.key !== 'CONFIG').slice(0, 90);
+      // A printed label must never identify a future container, even after a full reset.
+      const rows = (await this.store.query('', { limit: 92, keysOnly: true }))
+        .filter(item => item.key !== 'CONFIG' && item.key !== 'BOXCOUNT').slice(0, 90);
       if (!rows.length) {
         const fresh = { ...config.value, clearing: false };
         const message = `設定変更完了: 全記録を削除し、設定を初期化した（v${fresh.version}）\nAI判定 OFF / 観測 ON / 通知 ON / 食事 OFF / 予算 $${fresh.monthlyBudgetUsd}/月\n申し開き 1時間、起床 09:00〜21:00（UTC+09:00）`;

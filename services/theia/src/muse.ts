@@ -6,6 +6,10 @@ import type { Speech } from '../../speech/src/tts.js';
 import { MailBot } from '../../bot/src/core.js';
 import { retentionMs } from '../../bot/src/muse-events.js';
 import { MuseProposals } from './muse-proposals.js';
+import { Registry } from './registry.js';
+import { labelPdf, labelUrl } from './registry-label.js';
+import { stage } from './registry-muse.js';
+import { maxPhotoLength } from './registry-data.js';
 import { ProposalError } from './muse-plan.js';
 import { defenseCases } from './muse-cases.js';
 import { InvalidQuest, QuestConflict } from '../../bot/src/quests.js';
@@ -20,9 +24,11 @@ const accessPrefix = 'MUSE#ACCESS#';
 const accessKey = (at: number) => accessPrefix + String(at).padStart(16, '0');
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const minute = 60000;
-type Integration = { enabled: boolean; writeEnabled?: boolean; digest: string | null };
+type Integration = { enabled: boolean; writeEnabled?: boolean; registry?: boolean; registryPhotos?: boolean; digest: string | null };
 type Access = { at: number; endpoint: string; status: number; count: number };
-const actions = { issue: '発行', revoke: '失効', enable: '有効化', disable: '停止', enable_write: '書き込み有効化', disable_write: '書き込み停止' } as const;
+const actions = { issue: '発行', revoke: '失効', enable: '有効化', disable: '停止', enable_write: '書き込み有効化', disable_write: '書き込み停止',
+  enable_registry: '登録簿の参照許可', disable_registry: '登録簿の参照停止',
+  enable_registry_photos: '登録簿の写真参照許可', disable_registry_photos: '登録簿の写真参照停止' } as const;
 const off: Integration = { enabled: false, digest: null };
 const guard = (row: RecordValue<Integration> | null) => ({ key: configKey, revision: row?.revision ?? null });
 
@@ -53,6 +59,7 @@ export class MuseApi {
     const current = config?.value ?? off;
     const last = recent[0] ?? (await this.store.query<Access>(accessPrefix, { descending: true, limit: 1 }))[0];
     return { talos, enabled: current.enabled, writeEnabled: !!current.writeEnabled, hasKey: !!current.digest, version: config?.revision ?? 0,
+      ...(current.registry !== undefined ? { registry: current.registry, registryPhotos: !!current.registryPhotos } : {}),
       lastAccessAt: last?.value.at ?? null, accessCount24h: recent.length };
   }
 
@@ -79,11 +86,22 @@ export class MuseApi {
     if (action === 'enable_write' && (!next.enabled || !next.digest)) throw new InvalidEdit();
     if (action === 'enable_write' || action === 'disable_write') next.writeEnabled = action === 'enable_write';
     if (action === 'disable' || action === 'issue' || action === 'revoke') next.writeEnabled = false;
-    if (next.digest === before.digest && next.enabled === before.enabled && !!next.writeEnabled === !!before.writeEnabled) return { saved: false };
+    if (action.startsWith('enable_registry') && (!next.enabled || !next.digest)) throw new InvalidEdit();
+    if (action === 'enable_registry') next.registry = true;
+    if (action === 'enable_registry_photos' && !next.registry) throw new InvalidEdit();
+    if (action === 'enable_registry_photos') next.registryPhotos = true;
+    if (action === 'disable_registry' || action === 'disable' || action === 'issue' || action === 'revoke') {
+      if (before.registry !== undefined) next.registry = false;
+      if (before.registryPhotos !== undefined) next.registryPhotos = false;
+    }
+    if (action === 'disable_registry_photos') next.registryPhotos = false;
+    if (next.digest === before.digest && next.enabled === before.enabled && !!next.writeEnabled === !!before.writeEnabled &&
+        !!next.registry === !!before.registry && !!next.registryPhotos === !!before.registryPhotos) return { saved: false };
 
     const bot = new MailBot(this.records.store, { now: this.now });
     const config = await bot.configRecord();
-    const describe = (v: Integration) => (v.enabled ? 'ON' : 'OFF') + ' / 書き込み ' + (v.writeEnabled ? 'ON' : 'OFF') + ' / APIキー ' + (v.digest ? '発行済み' : 'なし');
+    const describe = (v: Integration) => (v.enabled ? 'ON' : 'OFF') + ' / 書き込み ' + (v.writeEnabled ? 'ON' : 'OFF') + ' / APIキー ' + (v.digest ? '発行済み' : 'なし') +
+      (v.registry !== undefined ? ' / 登録簿 ' + (v.registry ? 'ON' : 'OFF') + ' / 写真 ' + (v.registryPhotos ? 'ON' : 'OFF') : '');
     const operation = key && before.digest ? '再発行' : actions[action as keyof typeof actions];
     const audit = { key: 'MUSEAUDIT#' + randomUUID(), value: { at: this.now(), operation, before: describe(before), after: describe(next) } };
     const changes: StoreChange[] = [{ store: this.records.store, conditions: [{ key: 'CONFIG', revision: config.revision }],
@@ -139,9 +157,10 @@ export class MuseApi {
     const name = url.pathname.slice(musePrefix.length);
     const route = /^proposals\/([^/]+)(?:\/(confirm|reject))?$/.exec(name);
     const proposal = name === 'proposals' || name.startsWith('proposals/');
-    const write = proposal && request.method === 'POST';
+    const registry = ['registry/search', 'registry/photo', 'registry/upload', 'registry/label'].includes(name);
+    const write = (proposal || name === 'registry/upload') && request.method === 'POST';
     const utterance = /^talos-utterances\/([^/]+)$/.exec(name);
-    const endpoint = name === 'talos-utterances' || utterance ? 'talos-utterances' : proposal ? 'proposals' : ['summary', 'quests', 'records', 'events', 'chronicle', 'defense-cases', 'talos-speech', 'talos-state'].includes(name) ? name : 'unknown';
+    const endpoint = registry ? name : name === 'talos-utterances' || utterance ? 'talos-utterances' : proposal ? 'proposals' : ['summary', 'quests', 'records', 'events', 'chronicle', 'defense-cases', 'talos-speech', 'talos-state'].includes(name) ? name : 'unknown';
     const at = this.now();
     try {
       if (url.protocol !== 'https:' || (request.headers.get('x-forwarded-proto') ?? 'https') !== 'https') {
@@ -150,7 +169,7 @@ export class MuseApi {
       const config = await this.store.get<Integration>(configKey);
       if (!config?.value.enabled) return await this.finish(at, endpoint, reply(403, { error: 'integration_disabled' }));
       if (!validKey(request, config.value.digest)) return await this.finish(at, endpoint, reply(401, { error: 'unauthorized' }));
-      if (proposal && !config.value.writeEnabled) {
+      if ((proposal || name === 'registry/upload') && !config.value.writeEnabled) {
         return await this.finish(at, endpoint, reply(403, { error: 'integration_write_disabled' }), 0, config);
       }
       if (endpoint === 'talos-speech' || name === 'talos-utterances') {
@@ -167,8 +186,40 @@ export class MuseApi {
         return await this.finish(at, endpoint, reply(400, { error: 'invalid_request' }), 0, config);
       }
       try {
+        if (registry) {
+          if (!config.value.registry || name === 'registry/photo' && !config.value.registryPhotos) {
+            return await this.finish(at, endpoint, reply(403, { error: 'registry_disabled' }), 0, config);
+          }
+          const service = new Registry(this.records.store, this.now);
+          const params = url.searchParams;
+          if (name === 'registry/label') {
+            const { value } = await service.box(params.get('container'));
+            const pdf = await labelPdf(url.origin, value);
+            const response = new Response(new Uint8Array(pdf), { headers: { 'Content-Type': 'application/pdf',
+              'Content-Disposition': 'attachment; filename="' + value.code + '.pdf"', 'Cache-Control': 'no-store',
+              'X-Content-Type-Options': 'nosniff' } });
+            return await this.finish(at, endpoint, response, 1, config);
+          }
+          if (name === 'registry/upload') {
+            const text = await request.text();
+            if (!write || Buffer.byteLength(text) > maxPhotoLength + 1024) throw new InvalidEdit();
+            let body: unknown;
+            try { body = JSON.parse(text); } catch { throw new InvalidEdit(); }
+            const result = await stage(service, { guard: guard(config), store: this.store }, body);
+            return await this.finish(at, endpoint, reply(200, result), 1, config);
+          }
+          if (name === 'registry/photo') {
+            const size = params.get('size') ?? 'thumbnail';
+            if (!['thumbnail', 'full'].includes(size)) throw new InvalidQuery();
+            const result = await service.image(params.get('photoId') ?? '', params.get('itemId') ?? '', 'muse', size === 'full');
+            return await this.finish(at, endpoint, result ? reply(200, result) : reply(404, { error: 'photo_not_found' }), result ? 1 : 0, config);
+          }
+          const result = await service.search(params, 'muse', config.value.registryPhotos);
+          return await this.finish(at, endpoint, reply(200, result), result.candidates?.length ?? 0, config);
+        }
         if (proposal) {
-          const proposals = new MuseProposals(this.records, this.store, this.now, guard(config), config.value.digest!);
+          const proposals = new MuseProposals(this.records, this.store, this.now, guard(config), config.value.digest!,
+            config.value.registry, config.value.writeEnabled);
           const text = write ? await request.text() : '';
           if (Buffer.byteLength(text) > 8192) throw new ProposalError('invalid_payload');
           let body: unknown;
@@ -179,7 +230,13 @@ export class MuseApi {
           if (!route || !!route[2] !== write || (body !== undefined && (!body || typeof body !== 'object' ||
               Array.isArray(body) || Object.keys(body).length))) throw new ProposalError('invalid_payload');
           const action = route[2] === 'confirm' ? 'confirm' : route[2] === 'reject' ? 'reject' : 'get';
-          return await this.finish(at, endpoint, reply(200, await proposals.process(route[1]!, action)), 1, config);
+          const view = await proposals.process(route[1]!, action);
+          if (view.result && 'code' in view.result) {
+            const result = { ...view.result, labelUrl: labelUrl(url.origin, view.result.code),
+              labelPdf: (await labelPdf(url.origin, view.result)).toString('base64') };
+            return await this.finish(at, endpoint, reply(200, { ...view, result }), 1, config);
+          }
+          return await this.finish(at, endpoint, reply(200, view), 1, config);
         }
         if (utterance) {
           const response = await this.talos.lookup(utterance[1]!);
@@ -211,7 +268,7 @@ export class MuseApi {
       } catch (error) {
         const failure = error instanceof ProposalError ? reply(error.status, { error: error.code }) :
           error instanceof InvalidQuest || error instanceof InvalidEdit || error instanceof RegistrationError ? reply(400, { error: 'invalid_payload' }) :
-          proposal && (error instanceof Conflict || error instanceof QuestConflict) ? reply(409, { error: 'proposal_conflict' }) :
+          (proposal || registry) && (error instanceof Conflict || error instanceof QuestConflict) ? reply(409, { error: 'proposal_conflict' }) :
           error instanceof InvalidQuery ? reply(400, { error: 'invalid_query' }) :
           error instanceof ExpiredCursor ? reply(410, { error: 'cursor_expired' }) : reply(503, { error: 'unavailable' });
         return await this.finish(at, endpoint, failure, 0, config);

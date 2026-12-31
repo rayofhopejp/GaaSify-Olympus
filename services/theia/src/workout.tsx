@@ -77,9 +77,8 @@ function Dictation({ headers, append, silence }: { headers: Record<string, strin
   </div>;
 }
 
-type Props = { csrf: string; epoch: number; close: () => void; updated: () => void; expired: () => void };
-export function Workout({ csrf, epoch, close, updated, expired }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
+type Props = { canLeave: React.RefObject<(() => boolean) | null>; csrf: string; epoch: number; close: () => void; updated: () => void; expired: () => void };
+export function Workout({ csrf, epoch, close, updated, expired, canLeave }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const music = useRef<HTMLAudioElement>(null);
   const [voice] = useState(() => new Voice(() => {}));
@@ -112,7 +111,6 @@ export function Workout({ csrf, epoch, close, updated, expired }: Props) {
   const active = running || phase === 'paused';
   const headers = { 'X-Theia': '1', 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' };
   useEffect(() => {
-    dialog.current?.showModal();
     const visibility = () => setVisible(!document.hidden);
     document.addEventListener('visibilitychange', visibility);
     return () => {
@@ -346,8 +344,15 @@ export function Workout({ csrf, epoch, close, updated, expired }: Props) {
     } catch { setNotice('通信に失敗しました。同じ内容でもう一度保存してください。'); }
     finally { setSaving(false); }
   }
+  function mayLeave() {
+    return !saving && (!active && phase !== 'finished' || confirm('記録せずに運動応援を閉じますか？'));
+  }
+  useEffect(() => {
+    canLeave.current = mayLeave;
+    return () => { canLeave.current = null; };
+  });
   function leave() {
-    if (saving || (active || phase === 'finished') && !confirm('記録せずに運動応援を閉じますか？')) return;
+    if (!mayLeave()) return;
     close();
   }
   const selector = <><label>運動の種類<select value={activity} onChange={e => {
@@ -359,7 +364,7 @@ export function Workout({ csrf, epoch, close, updated, expired }: Props) {
     {activity === 'その他' && <label>種目<input required value={custom} placeholder="例：ジョギング" maxLength={60}
       onChange={e => { setCustom(e.target.value); resetEstimate(); }} /></label>}
   </>;
-  return <dialog ref={dialog} className="workout" aria-label="運動応援" onCancel={e => { e.preventDefault(); leave(); }}>
+  return <main className="menu-page workout" aria-label="運動応援">
     <div className="row"><h2>運動応援</h2><button disabled={saving} onClick={leave}>閉じる</button></div>
     <audio ref={music} onError={() => {
       if (file) { setFile(undefined); setNotice('音楽を読み込めません。別の音声ファイルを選んでください。'); }
@@ -425,5 +430,5 @@ export function Workout({ csrf, epoch, close, updated, expired }: Props) {
       <button className="primary" disabled={saving || !seconds}>{mets ? '運動を記録する' : '強度を推定する'}</button>
     </form>}
     {phase === 'saved' && <p role="status">年代記に記録しました。</p>}
-  </dialog>;
+  </main>;
 }

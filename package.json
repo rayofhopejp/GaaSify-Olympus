@@ -44,8 +44,11 @@
   },
   "dependencies": {
     "@aws-sdk/client-cognito-identity-provider": "3.1197.0",
+    "@iconify-json/noto": "1.2.10",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
+    "pdf-lib": "1.17.1",
+    "qrcode.react": "4.2.0",
     "react": "19.2.4",
     "react-dom": "19.2.4"
   }

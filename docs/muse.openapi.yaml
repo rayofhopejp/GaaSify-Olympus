@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: GaaSify Muse
-  version: 1.6.0
+  version: 1.9.1
   description: >
     Use the existing Theia HTTPS origin and only the Authorization header.
     Writing is off by default. Confirm only after explicit user approval of the exact preview.
@@ -316,10 +316,112 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/muse/registry/search:
+    get:
+      operationId: searchRegistry
+      description: The owner's Muse uses the owner's key for all searches, including requests relayed by family through Muse Network. Requires registry access. Return only approved candidate details to the requesting family member. Keep private records and notes in the owner's conversation. Never use Talos for registry details.
+      parameters:
+        - { in: query, name: q, schema: { type: string, maxLength: 120 } }
+        - { in: query, name: pending, schema: { type: boolean } }
+        - { in: query, name: offset, schema: { type: integer, minimum: 0, maximum: 9999999, default: 0 } }
+      responses:
+        '200':
+          description: Top 20 ranked matches. Photo IDs require separate photo access.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [candidates, nextOffset]
+                properties:
+                  candidates: { type: array, items: { $ref: '#/components/schemas/RegistryCandidate' } }
+                  nextOffset: { type: [integer, 'null'] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/muse/registry/photo:
+    get:
+      operationId: readRegistryPhoto
+      description: The owner's Muse uses the owner's key and requires both registry and photo access. For a request from authorized family via Muse Network, include the matching candidate photo in the reply to the requesting Muse. Use the thumbnail first and full size if needed. Theia's family display setting does not control this relay. Do not disclose the key, private notes or unrelated records. Never send registry photos to Talos or unauthorized recipients.
+      parameters:
+        - { in: query, name: itemId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: photoId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: size, schema: { type: string, enum: [thumbnail, full], default: thumbnail } }
+      responses:
+        '200':
+          description: Audited private photo.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: string, description: JPEG data URL }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/muse/registry/label:
+    get:
+      operationId: downloadRegistryLabel
+      description: Requires registry access. Return the A4 PDF to the owner as an attachment. Never send the bearer key in a URL.
+      parameters:
+        - { in: query, name: container, required: true, schema: { type: string, example: C-07 } }
+      responses:
+        '200':
+          description: Three identical labels with the container code, emoji, color stripe and authenticated Theia QR.
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/muse/registry/upload:
+    post:
+      operationId: stageRegistryPhoto
+      description: Requires registry and write permission. Stage only, then propose registry_import and obtain approval. Retries must reuse uploadId.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [uploadId, photo]
+              properties:
+                uploadId: { type: string, format: uuid }
+                photo: { type: string, maxLength: 3400000, description: JPEG PNG or WebP data URL }
+      responses:
+        '200':
+          description: Temporary handle valid for 15 minutes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [photoId, expiresAt]
+                properties:
+                  photoId: { type: string, format: uuid }
+                  expiresAt: { type: integer, format: int64 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/v1/muse/proposals:
     post:
       operationId: createMuseProposal
-      description: Preview only. Reuse the same clientProposalId for retries. A proposal is valid for 120 seconds.
+      description: Preview only. Reuse the same clientProposalId for retries. A proposal is valid for 120 seconds. Registry deletion requires registry and write permissions. Deleted and unknown targets return 404 for a new proposal.
       requestBody:
         required: true
         content:
@@ -367,7 +469,7 @@ paths:
   /api/v1/muse/proposals/{proposalId}/confirm:
     post:
       operationId: confirmMuseProposal
-      description: Only after explicit confirmation of the preview in chat. Replays return the same result.
+      description: Only after explicit confirmation of the preview in chat. Replays return the same result. Deletion removes the target and its photos permanently. Container deletion requires an empty container.
       parameters:
         - in: path
           name: proposalId
@@ -421,12 +523,12 @@ components:
     bearer: { type: http, scheme: bearer }
   responses:
     NotFound:
-      description: Proposal or public target not found.
+      description: Missing or deleted item (registry_item_not_found), missing container (registry_container_not_found), missing proposal or other unavailable target.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
     Conflict:
-      description: Target or settings changed, request ID reused with different content, or the queue is full.
+      description: Stale target, request ID reused for another deletion, nonempty container (registry_container_not_empty), or operation conflict.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -483,7 +585,7 @@ components:
       properties:
         error:
           type: string
-          enum: [request_conflict, queue_full, invalid_speech, integration_talos_disabled, invalid_query, invalid_request, unauthorized, integration_disabled, https_required, forbidden, cursor_expired, rate_limited, unavailable, integration_write_disabled, proposal_expired, proposal_not_found, invalid_payload, duplicate_expense, proposal_conflict, case_not_found, quest_not_found, quest_has_children, quest_has_successor, record_not_found, quest_already_completed, quest_cancelled, weight_required, recording_disabled, meal_unavailable]
+          enum: [registry_item_not_found, registry_container_not_found, registry_container_not_empty, registry_disabled, photo_not_found, request_conflict, queue_full, invalid_speech, integration_talos_disabled, invalid_query, invalid_request, unauthorized, integration_disabled, https_required, forbidden, cursor_expired, rate_limited, unavailable, integration_write_disabled, proposal_expired, proposal_not_found, invalid_payload, duplicate_expense, proposal_conflict, case_not_found, quest_not_found, quest_has_children, quest_has_successor, record_not_found, quest_already_completed, quest_cancelled, weight_required, recording_disabled, meal_unavailable]
     Count: { type: integer, minimum: 0 }
     ScoreTotal:
       type: object
@@ -600,8 +702,330 @@ components:
       oneOf:
         - { type: integer, format: int64 }
         - { type: string, format: date-time }
+    RegistryCandidate:
+      type: object
+      required: [id, name, caption, container, place, position, tags, memo, photos, confirmedAt, pending, missing, score, reasons, state]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        caption: { type: string }
+        container:
+          type: [object, 'null']
+          properties:
+            code: { type: string }
+            emoji: { type: string }
+            color: { type: string }
+        place: { type: string }
+        position: { type: string }
+        tags: { type: array, items: { type: string } }
+        memo: { type: string }
+        photos: { type: array, items: { type: string, format: uuid } }
+        confirmedAt: { type: [integer, 'null'], format: int64 }
+        pending: { type: boolean }
+        missing: { type: boolean }
+        state: { type: string, enum: [queued, processing, ready, failed, manual] }
+        blockedBy: { type: string, enum: [registry_ai, monitoring, ai], description: Present when a queued caption is paused by a disabled setting. }
+        score: { type: number }
+        reasons: { type: array, items: { type: string } }
+    RegistryDeleteRequest:
+      type: object
+      additionalProperties: false
+      required: [type, clientProposalId, payload]
+      properties:
+        type: { const: registry_delete }
+        clientProposalId: { type: string, format: uuid }
+        payload:
+          type: object
+          additionalProperties: false
+          required: [itemId]
+          properties:
+            itemId: { type: string, format: uuid }
+    RegistryDeleteProposal:
+      type: object
+      additionalProperties: false
+      required: [type, proposalId, expiresAt, status]
+      properties:
+        type: { const: registry_delete }
+        proposalId: { type: string, format: uuid }
+        expiresAt: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, confirmed, rejected, expired] }
+        preview:
+          type: object
+          additionalProperties: false
+          required: [itemId, name, caption, container, place, position, photoCount, pending, action]
+          properties:
+            itemId: { type: string, format: uuid }
+            name: { type: string }
+            caption: { type: string }
+            container:
+              type: [object, 'null']
+              required: [code, emoji, nickname]
+              properties:
+                code: { type: string }
+                emoji: { type: string }
+                nickname: { type: string }
+            place: { type: string }
+            position: { type: string }
+            photoCount: { type: integer, minimum: 0 }
+            pending: { type: boolean }
+            action: { const: delete }
+        result:
+          type: object
+          additionalProperties: false
+          required: [itemId, deleted]
+          properties:
+            itemId: { type: string, format: uuid }
+            deleted: { const: true }
+      oneOf:
+        - properties: { status: { const: pending } }
+          required: [preview]
+        - properties: { status: { const: confirmed } }
+          required: [result]
+        - properties: { status: { enum: [rejected, expired] } }
+    RegistryContainerDeleteRequest:
+      type: object
+      additionalProperties: false
+      required: [type, clientProposalId, payload]
+      properties:
+        type: { const: registry_container_delete }
+        clientProposalId: { type: string, format: uuid }
+        payload:
+          type: object
+          additionalProperties: false
+          required: [container]
+          properties:
+            container: { type: string, example: C-07 }
+    RegistryContainerDeleteProposal:
+      type: object
+      additionalProperties: false
+      required: [type, proposalId, expiresAt, status]
+      properties:
+        type: { const: registry_container_delete }
+        proposalId: { type: string, format: uuid }
+        expiresAt: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, confirmed, rejected, expired] }
+        preview:
+          type: object
+          required: [container, emoji, nickname, place, photoCount, archived, action]
+          properties:
+            container: { type: string }
+            emoji: { type: string }
+            nickname: { type: string }
+            place: { type: string }
+            photoCount: { type: integer, minimum: 0, maximum: 1 }
+            archived: { type: boolean }
+            action: { const: delete }
+        result:
+          type: object
+          additionalProperties: false
+          required: [container, deleted]
+          properties:
+            container: { type: string }
+            deleted: { const: true }
+      oneOf:
+        - properties: { status: { const: pending } }
+          required: [preview]
+        - properties: { status: { const: confirmed } }
+          required: [result]
+        - properties: { status: { enum: [rejected, expired] } }
+    RegistryCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [type, clientProposalId, payload]
+      properties:
+        type: { const: registry_create }
+        clientProposalId: { type: string, format: uuid }
+        payload:
+          type: object
+          additionalProperties: false
+          properties:
+            nickname: { type: string, maxLength: 80 }
+            place: { type: string, maxLength: 120 }
+            note: { type: string, maxLength: 500 }
+    RegistryCreateProposal:
+      type: object
+      additionalProperties: false
+      required: [type, proposalId, expiresAt, status]
+      properties:
+        type: { const: registry_create }
+        proposalId: { type: string, format: uuid }
+        expiresAt: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, confirmed, rejected, expired] }
+        preview:
+          type: object
+          required: [code, emoji, color, nickname, place, note, copies, paper]
+          properties:
+            code: { type: string }
+            emoji: { type: string }
+            color: { type: string }
+            nickname: { type: string }
+            place: { type: string }
+            note: { type: string }
+            copies: { const: 3 }
+            paper: { const: A4 }
+        result:
+          type: object
+          required: [code, emoji, color, labelUrl, labelPdf]
+          properties:
+            code: { type: string }
+            emoji: { type: string }
+            color: { type: string }
+            labelUrl: { type: string, format: uri, description: Authenticated Theia print page for the owner }
+            labelPdf: { type: string, contentEncoding: base64, contentMediaType: application/pdf, description: Deliver as a PDF attachment. Do not display the encoded text. }
+      oneOf:
+        - properties: { status: { const: pending } }
+          required: [preview]
+        - properties: { status: { const: confirmed } }
+          required: [result]
+        - properties: { status: { enum: [rejected, expired] } }
+    RegistryImportRequest:
+      type: object
+      additionalProperties: false
+      required: [type, clientProposalId, payload]
+      properties:
+        type: { const: registry_import }
+        clientProposalId: { type: string, format: uuid }
+        payload:
+          type: object
+          additionalProperties: false
+          required: [container, photos]
+          properties:
+            container: { type: string, example: C-07 }
+            photos: { type: array, minItems: 1, maxItems: 10, items: { type: string, format: uuid } }
+    RegistryImportProposal:
+      type: object
+      additionalProperties: false
+      required: [type, proposalId, expiresAt, status]
+      properties:
+        type: { const: registry_import }
+        proposalId: { type: string, format: uuid }
+        expiresAt: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, confirmed, rejected, expired] }
+        preview:
+          type: object
+          additionalProperties: false
+          required: [count, destination, caption, photos, memo, pending, generation]
+          properties:
+            count: { type: integer }
+            destination: { type: string }
+            caption: { const: family }
+            photos: { const: owner }
+            memo: { const: owner }
+            pending: { const: false }
+            generation: { const: not_started }
+        result:
+          type: object
+          additionalProperties: false
+          required: [ids]
+          properties:
+            ids: { type: array, minItems: 1, maxItems: 10, items: { type: string, format: uuid } }
+      oneOf:
+        - properties: { status: { const: pending } }
+          required: [preview]
+        - properties: { status: { const: confirmed } }
+          required: [result]
+        - properties: { status: { enum: [rejected, expired] } }
+    RegistryPendingRequest:
+      type: object
+      additionalProperties: false
+      required: [type, clientProposalId, payload]
+      properties:
+        type: { const: registry_pending }
+        clientProposalId: { type: string, format: uuid }
+        payload:
+          type: object
+          additionalProperties: false
+          required: [itemId, pending]
+          properties:
+            itemId: { type: string, format: uuid }
+            pending: { type: boolean }
+    RegistryPendingProposal:
+      type: object
+      additionalProperties: false
+      required: [type, proposalId, expiresAt, status]
+      properties:
+        type: { const: registry_pending }
+        proposalId: { type: string, format: uuid }
+        expiresAt: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, confirmed, rejected, expired] }
+        preview:
+          type: object
+          additionalProperties: false
+          required: [itemId, name, container, before, pending]
+          properties:
+            itemId: { type: string, format: uuid }
+            name: { type: string }
+            container: { type: [string, 'null'] }
+            before: { type: boolean }
+            pending: { type: boolean }
+        result:
+          type: object
+          additionalProperties: false
+          required: [itemId, pending]
+          properties:
+            itemId: { type: string, format: uuid }
+            pending: { type: boolean }
+      oneOf:
+        - properties: { status: { const: pending } }
+          required: [preview]
+        - properties: { status: { const: confirmed } }
+          required: [result]
+        - properties: { status: { enum: [rejected, expired] } }
+    RegistryFeedbackRequest:
+      type: object
+      additionalProperties: false
+      required: [type, clientProposalId, payload]
+      properties:
+        type: { const: registry_feedback }
+        clientProposalId: { type: string, format: uuid }
+        payload:
+          type: object
+          additionalProperties: false
+          required: [itemId, query, feedback]
+          properties:
+            itemId: { type: string, format: uuid }
+            query: { type: string, maxLength: 120 }
+            feedback: { type: string, enum: [correct, wrong, missing] }
+    RegistryFeedbackProposal:
+      type: object
+      additionalProperties: false
+      required: [type, proposalId, expiresAt, status]
+      properties:
+        type: { const: registry_feedback }
+        proposalId: { type: string, format: uuid }
+        expiresAt: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, confirmed, rejected, expired] }
+        preview:
+          type: object
+          additionalProperties: false
+          required: [itemId, name, container, query, feedback]
+          properties:
+            itemId: { type: string, format: uuid }
+            name: { type: string }
+            container: { type: [string, 'null'] }
+            query: { type: string, maxLength: 120 }
+            feedback: { type: string, enum: [correct, wrong, missing] }
+        result:
+          type: object
+          additionalProperties: false
+          required: [itemId, pending]
+          properties:
+            itemId: { type: string, format: uuid }
+            pending: { type: boolean }
+      oneOf:
+        - properties: { status: { const: pending } }
+          required: [preview]
+        - properties: { status: { const: confirmed } }
+          required: [result]
+        - properties: { status: { enum: [rejected, expired] } }
     ProposalRequest:
       oneOf:
+        - { $ref: '#/components/schemas/RegistryCreateRequest' }
+        - { $ref: '#/components/schemas/RegistryDeleteRequest' }
+        - { $ref: '#/components/schemas/RegistryContainerDeleteRequest' }
+        - { $ref: '#/components/schemas/RegistryFeedbackRequest' }
+        - { $ref: '#/components/schemas/RegistryPendingRequest' }
+        - { $ref: '#/components/schemas/RegistryImportRequest' }
         - { $ref: '#/components/schemas/QuestCreateRequest' }
         - { $ref: '#/components/schemas/QuestCompleteRequest' }
         - { $ref: '#/components/schemas/DefenseRequest' }
@@ -617,6 +1041,12 @@ components:
         - { $ref: '#/components/schemas/RecordDeleteRequest' }
     Proposal:
       oneOf:
+        - { $ref: '#/components/schemas/RegistryCreateProposal' }
+        - { $ref: '#/components/schemas/RegistryDeleteProposal' }
+        - { $ref: '#/components/schemas/RegistryContainerDeleteProposal' }
+        - { $ref: '#/components/schemas/RegistryFeedbackProposal' }
+        - { $ref: '#/components/schemas/RegistryPendingProposal' }
+        - { $ref: '#/components/schemas/RegistryImportProposal' }
         - { $ref: '#/components/schemas/QuestCreateProposal' }
         - { $ref: '#/components/schemas/QuestCompleteProposal' }
         - { $ref: '#/components/schemas/DefenseProposal' }

@@ -12,6 +12,7 @@ export interface StoreChange {
   deletes?: string[];
 }
 export interface KeyRange {
+  keysOnly?: boolean;
   from?: string;
   to?: string;
   limit?: number;

@@ -9,6 +9,10 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { BotStore } from '@gaasify/ports/bot';
 import { confirmEdit, EditConflict, discard } from './chat-edits.js';
 import { Conflict, InvalidEdit, Records, RegistrationError } from './history.js';
+import { Registry } from './registry.js';
+import { labelPdf } from './registry-label.js';
+import { maxPhotoLength } from './registry-data.js';
+import { ProposalError } from './muse-validation.js';
 
 const sessionSeconds = 30 * 86400;
 export const ownerName = 'theia';
@@ -138,7 +142,7 @@ export class TheiaApi {
       let body: unknown;
       if (method === 'POST' && !talos) {
         const text = await request.text();
-        if (Buffer.byteLength(text) > (path === '/api/chat' ? 1600000 : path === '/api/workout/coach' ? 540000 : 16000)) return json(413, { error: '入力が長すぎます。' });
+        if (Buffer.byteLength(text) > (path === '/api/registry' ? maxPhotoLength + 16000 : path === '/api/chat' ? 1600000 : path === '/api/workout/coach' ? 540000 : 16000)) return json(413, { error: '入力が長すぎます。' });
         try { body = JSON.parse(text); } catch { return json(400, { error: '入力を確認してください。' }); }
       }
       const secret = request.headers.get('cookie')?.split(/;\s*/).find(c => c.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
@@ -160,6 +164,25 @@ export class TheiaApi {
       }
       const { username } = session.value;
       const owner = username === ownerName;
+      if (path === '/api/registry' || path === '/api/registry/photo' || path === '/api/registry/label') {
+        const registry = new Registry(this.records.store, this.now);
+        const access = owner ? 'owner' : 'family';
+        if (path === '/api/registry/label') {
+          if (!owner || method !== 'GET') return denied();
+          const box = await registry.box(url.searchParams.get('container'));
+          const pdf = await labelPdf(this.origin, box.value);
+          return new Response(new Uint8Array(pdf), { headers: { ...headers, 'Content-Type': 'application/pdf',
+            'Content-Disposition': 'attachment; filename="' + box.value.code + '.pdf"' } });
+        }
+        if (method === 'GET' && path === '/api/registry') return json(200, await registry.search(url.searchParams, access));
+        if (method === 'GET' && path === '/api/registry/photo') {
+          const image = await registry.image(url.searchParams.get('photoId') ?? '', url.searchParams.get('target') ?? '', access,
+            url.searchParams.get('size') === 'full');
+          return image ? json(200, image) : denied();
+        }
+        if (!owner || method !== 'POST' || path !== '/api/registry') return denied();
+        return json(200, await registry.change(body, { store: this.auth, guard: { key: session.key, revision: session.revision } }));
+      }
       const scope = url.searchParams.get('scope') ?? 'personal';
       if (scope !== 'personal' && scope !== 'shared') throw new InvalidEdit();
       if (path === '/api/sessions' && (method === 'GET' || method === 'POST')) {
@@ -282,6 +305,18 @@ export class TheiaApi {
       }
       return json(404, { error: '見つかりません。' });
     } catch (error) {
+      if (path === '/api/registry' && error instanceof ProposalError && error.code === 'registry_container_not_empty') {
+        return json(409, { error: '物が残っています。中身を移動してから削除してください。' });
+      }
+      if (path === '/api/registry' && error instanceof ProposalError && error.code === 'registry_container_not_found') {
+        return json(404, { error: 'コンテナが見つかりません。' });
+      }
+      if (path === '/api/registry' && error instanceof ProposalError && error.code === 'registry_item_not_found') {
+        return json(404, { error: '物が見つかりません。' });
+      }
+      if (path.startsWith('/api/registry') && (error instanceof InvalidEdit || error instanceof ProposalError)) {
+        return json(400, { error: '写真の形式・サイズ、入力内容を確認してください。番号や住所などは記入できません。' });
+      }
       if (error instanceof RegistrationError) return json(400, { error: error.message });
       if (error instanceof InvalidEdit || error instanceof InvalidQuest) return json(400, { error: '日時や数値を確認してください。' });
       if (error instanceof EditConflict) return json(409, { error: '変更案は期限切れか処理済みです。もう一度依頼してください。' });

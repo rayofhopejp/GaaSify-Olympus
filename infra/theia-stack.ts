@@ -58,6 +58,17 @@ export class TheiaStack extends Stack {
       conditions: { 'ForAllValues:StringEquals': { 'dynamodb:LeadingKeys': [owner.valueAsString] } },
     }));
     const url = fn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.NONE });
+    const stream = Fn.importValue('GaaSifyBot-RegistryStream');
+    fn.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['dynamodb:DescribeStream', 'dynamodb:GetRecords', 'dynamodb:GetShardIterator', 'dynamodb:ListStreams'],
+      resources: [stream],
+    }));
+    new lambda.EventSourceMapping(this, 'RegistryCaptions', {
+      target: fn, eventSourceArn: stream, startingPosition: lambda.StartingPosition.TRIM_HORIZON,
+      batchSize: 4, retryAttempts: 2, maxBatchingWindow: Duration.seconds(1),
+      filters: [lambda.FilterCriteria.filter({ dynamodb: { Keys: { pk: { S: [owner.valueAsString] },
+        sk: { S: [{ prefix: 'CAPTION#' }, 'REGISTRYAI', 'REGISTRYWAKE', 'CONFIG'] } } } })],
+    });
     new CfnOutput(this, 'TheiaUrl', { value: url.url });
     new CfnOutput(this, 'UserPoolId', { value: pool.userPoolId });
   }

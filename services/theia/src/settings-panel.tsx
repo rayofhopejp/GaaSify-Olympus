@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { FormEvent } from 'react';
 import type { BotRule } from '@gaasify/contracts/bot';
 import { categories } from './model.js';
@@ -23,7 +23,6 @@ export function SettingsPanel({ data, csrf, busy, error, close, save, loadMemory
   save: (path: string, body: unknown) => Promise<boolean>;
   loadMemory: (scope: 'personal' | 'shared') => Promise<boolean>;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [section, setSection] = useState<'settings' | 'rules' | 'memory' | 'muse' | 'utterances' | 'chronicle'>('settings');
   const [editing, setEditing] = useState<BotRule>();
   const [mealEnabled, setMealEnabled] = useState(data.settings.meal.kcal !== null);
@@ -31,7 +30,6 @@ export function SettingsPanel({ data, csrf, busy, error, close, save, loadMemory
   const [operation, setOperation] = useState(() => crypto.randomUUID());
   const [message, setMessage] = useState('');
   const config = data.settings;
-  useEffect(() => { dialog.current?.showModal(); }, []);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -76,7 +74,7 @@ export function SettingsPanel({ data, csrf, busy, error, close, save, loadMemory
     void saveRule({ action: editing!.id ? 'edit' : 'add', id, category: form.get('category'), condition,
       enabled: !editing!.id || form.has('enabled') });
   }
-  return <dialog className="settings-panel" ref={dialog} onCancel={close} aria-label="設定">
+  return <main className="menu-page settings-panel" aria-label="設定">
     <div className="row"><h2>設定</h2><button onClick={close} aria-label="閉じる">×</button></div>
     <MotionSetting />
     <div className="tabs">
@@ -177,7 +175,7 @@ export function SettingsPanel({ data, csrf, busy, error, close, save, loadMemory
       <MemoryList key={scope} data={data} busy={busy} save={save} />
     </div>}
     {error ? <p role="alert">{error}</p> : message && <p role="status">{message}</p>}
-  </dialog>;
+  </main>;
 }
 
 function MemoryList({ data, busy, save }: {

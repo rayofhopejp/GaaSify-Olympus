@@ -10,6 +10,11 @@ test('Theia uses admin-only Cognito and an isolated HTTPS function URL', () => {
   template.hasResourceProperties('AWS::Cognito::UserPool', { AdminCreateUserConfig: { AllowAdminCreateUserOnly: true } });
   template.hasResourceProperties('AWS::Cognito::UserPoolClient', { ExplicitAuthFlows: Match.arrayWith(['ALLOW_ADMIN_USER_PASSWORD_AUTH']) });
   template.resourceCountIs('AWS::Lambda::Url', 1);
+  template.resourceCountIs('AWS::Events::Rule', 0);
+  template.hasResourceProperties('AWS::Lambda::EventSourceMapping', {
+    EventSourceArn: { 'Fn::ImportValue': 'GaaSifyBot-RegistryStream' }, StartingPosition: 'TRIM_HORIZON',
+    BatchSize: 4, FilterCriteria: { Filters: [{ Pattern: Match.anyValue() }] },
+  });
   template.resourceCountIs('AWS::DynamoDB::Table', 2);
   template.hasResourceProperties('AWS::DynamoDB::Table', { TimeToLiveSpecification: { AttributeName: 'ttl', Enabled: true } });
   template.hasParameter('ElevenLabsSecretArn', { Default: '' });
@@ -32,6 +37,7 @@ test('CDK defines serverless bot resources, encrypted queues, permanent retentio
   template.hasResourceProperties('AWS::Lambda::Function', { Handler: 'handlers.worker', Environment: { Variables: { RECIPIENT: recipient } } });
   template.resourceCountIs('AWS::SQS::Queue', 4);
   template.hasResourceProperties('AWS::DynamoDB::Table', { BillingMode: 'PAY_PER_REQUEST',
+    StreamSpecification: { StreamViewType: 'KEYS_ONLY' },
     TimeToLiveSpecification: Match.absent() });
   template.hasResourceProperties('AWS::SQS::Queue', { SqsManagedSseEnabled: true,
     RedrivePolicy: { maxReceiveCount: 5, deadLetterTargetArn: Match.anyValue() } });

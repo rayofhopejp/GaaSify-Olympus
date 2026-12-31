@@ -15,11 +15,12 @@ import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { DynamoBotStore, OpenAIMailClassifier } from '@gaasify/adapters/bot';
 import { SecretsManagerClient, GetSecretValueCommand } from '@aws-sdk/client-secrets-manager';
 import type { ChatAI } from '@gaasify/ports/bot';
-import type { LambdaFunctionURLEvent, LambdaFunctionURLResult } from 'aws-lambda';
+import type { DynamoDBStreamEvent, LambdaFunctionURLEvent, LambdaFunctionURLResult } from 'aws-lambda';
 import { chroniclePath } from './chronicle.js';
 import { MuseApi, musePrefix } from './muse.js';
 import { TheiaApi, headers } from './api.js';
 import { Records } from './history.js';
+import { processCaptions } from './registry-captions.js';
 
 const client = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const cognito = new CognitoIdentityProviderClient({});
@@ -60,7 +61,7 @@ const chat: ChatAI = {
   chatMicros: input => new OpenAIMailClassifier('').chatMicros(input),
   async chat(input) { return new OpenAIMailClassifier(await openAIKey()).chat(input); },
 };
-const records = new Records(new DynamoBotStore(client, process.env.TABLE_NAME!, process.env.OWNER_ID!), Date.now, chat);
+const records = new Records(new DynamoBotStore(client, process.env.TABLE_NAME!, process.env.OWNER_ID!, true), Date.now, chat);
 const auth = new DynamoBotStore(client, process.env.AUTH_TABLE!, 'theia');
 const speech = process.env.TTS_SECRET_ARN && process.env.TTS_TABLE ? new Speech(
   new DynamoBotStore(client, process.env.TTS_TABLE, 'speech'), async () => {
@@ -76,7 +77,14 @@ const conversation = new Conversation(devices, records, recognize, Date.now, spe
 const browserTalos = new TalosApi(auth, records, Date.now, speech, announcements,
   new Conversation(auth, records, recognize, Date.now, speech, devices), muse.talos);
 const talos = new TalosApi(devices, records, Date.now, speech, announcements, conversation, muse.talos);
-export async function handler(event: LambdaFunctionURLEvent): Promise<LambdaFunctionURLResult> {
+export async function handler(event: LambdaFunctionURLEvent | DynamoDBStreamEvent): Promise<LambdaFunctionURLResult | void> {
+  if ('Records' in event) {
+    if (event.Records.some(record => record.eventSource === 'aws:dynamodb' && record.eventName !== 'REMOVE' &&
+      record.dynamodb?.Keys?.pk?.S === process.env.OWNER_ID)) {
+      await processCaptions(records.store, async image => new OpenAIMailClassifier(await openAIKey()).describeObject(image));
+    }
+    return;
+  }
   const path = event.rawPath;
   const method = event.requestContext.http.method;
   const origin = 'https://' + event.requestContext.domainName;
@@ -102,7 +110,7 @@ export async function handler(event: LambdaFunctionURLEvent): Promise<LambdaFunc
     method, headers: { ...event.headers, cookie: event.cookies?.join('; ') ?? event.headers.cookie ?? '' },
     ...(method === 'POST' ? { body: event.isBase64Encoded ? Buffer.from(event.body ?? '', 'base64') : event.body ?? '' } : {}),
   }));
-  if (response.headers.get('Content-Type') === 'audio/pcm') {
+  if (['audio/pcm', 'application/pdf'].includes(response.headers.get('Content-Type') ?? '')) {
     return { statusCode: response.status, headers: Object.fromEntries(response.headers),
       body: Buffer.from(await response.arrayBuffer()).toString('base64'), isBase64Encoded: true };
   }

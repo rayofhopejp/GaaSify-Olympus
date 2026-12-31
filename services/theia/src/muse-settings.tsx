@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import type { VoiceOptions } from '../../talos/src/muse-lines.js';
 
 type Status = { talos: VoiceOptions & { version: number; queueSize: number }; enabled: boolean; writeEnabled: boolean; hasKey: boolean; version: number; lastAccessAt: number | null; accessCount24h: number };
-type Action = 'enable' | 'disable' | 'issue' | 'revoke' | 'enable_write' | 'disable_write' | 'talos' | 'clear_talos';
+type Action = 'enable' | 'disable' | 'issue' | 'revoke' | 'enable_write' | 'disable_write' | 'talos' | 'clear_talos' |
+  'enable_registry' | 'disable_registry' | 'enable_registry_photos' | 'disable_registry_photos';
 
 export function MuseSettings({ csrf }: { csrf: string }) {
-  const [status, setStatus] = useState<Status>();
+  const [status, setStatus] = useState<Status & { registry?: boolean; registryPhotos?: boolean }>();
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -70,6 +71,16 @@ export function MuseSettings({ csrf }: { csrf: string }) {
         {status.hasKey && <button onClick={() => {
           if (window.confirm('APIキーを失効しますか？')) void request('revoke');
         }}>APIキーを失効</button>}
+      </div>
+      <h3>コンテナ登録簿</h3>
+      <p className="hint">本人限定のキャプション、メモ、保管場所もMuseに渡ります。写真の参照は別に許可できます。登録と変更には書き込み許可も必要です。</p>
+      <div className="row wrap">
+        <button disabled={!status.enabled || !status.hasKey} onClick={() => {
+          if (status.registry || window.confirm('本人限定の情報も含め、登録簿の参照を許可しますか？')) void request(status.registry ? 'disable_registry' : 'enable_registry');
+        }}>登録簿の参照 {status.registry ? 'ON · 停止' : 'OFF · 許可'}</button>
+        <button disabled={!status.registry} onClick={() => {
+          if (status.registryPhotos || window.confirm('家族非公開の写真もMuseから参照できるようにしますか？')) void request(status.registryPhotos ? 'disable_registry_photos' : 'enable_registry_photos');
+        }}>写真の参照 {status.registryPhotos ? 'ON · 停止' : 'OFF · 許可'}</button>
       </div>
       <h3>Talos発話</h3>
       <p className="hint">このキーを持つ接続先は自由文を送れます。台詞はElevenLabsに送られ、接続中の全端末で周囲の人にも聞こえます。時間帯による制限はありません。静かにしたいときは「Talosに話してもらう」でお休みにしてください。</p>

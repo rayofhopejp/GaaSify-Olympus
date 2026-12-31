@@ -30,7 +30,8 @@ export class BotStack extends Stack {
     const publicKey = parameter('DiscordPublicKey', '^[a-fA-F0-9]{64}$');
     const table = new dynamodb.Table(this, 'State', { partitionKey: { name: 'pk', type: dynamodb.AttributeType.STRING },
       sortKey: { name: 'sk', type: dynamodb.AttributeType.STRING }, billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
-      encryption: dynamodb.TableEncryption.AWS_MANAGED, removalPolicy: RemovalPolicy.RETAIN });
+      encryption: dynamodb.TableEncryption.AWS_MANAGED, removalPolicy: RemovalPolicy.RETAIN,
+      stream: dynamodb.StreamViewType.KEYS_ONLY });
     const dead = new sqs.Queue(this, 'DeadLetters', { encryption: sqs.QueueEncryption.SQS_MANAGED, retentionPeriod: Duration.days(14) });
     const queue = new sqs.Queue(this, 'Jobs', { encryption: sqs.QueueEncryption.SQS_MANAGED, retentionPeriod: Duration.days(14),
       visibilityTimeout: Duration.minutes(18), deadLetterQueue: { queue: dead, maxReceiveCount: 5 } });
@@ -137,5 +138,6 @@ export class BotStack extends Stack {
       new CfnOutput(this, `${name}SecretArn`, { value: secret.secretArn });
     }
     new CfnOutput(this, 'TableName', { value: table.tableName });
+    new CfnOutput(this, 'RegistryStream', { value: table.tableStreamArn!, exportName: 'GaaSifyBot-RegistryStream' });
   }
 }

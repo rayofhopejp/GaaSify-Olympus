@@ -88,7 +88,7 @@ function Sheet({ report, days, index }: { report: Report; days: ReportDay[]; ind
   </article>;
 }
 
-export function HospitalReport({ zone, close, expired }: { zone: string; close: () => void; expired: () => void }) {
+export function HospitalReport({ zone, expired }: { zone: string; expired: () => void }) {
   const [period, setPeriod] = useState(() => recentWeek(Date.now(), zone));
   const [report, setReport] = useState<Report>();
   const [error, setError] = useState('');
@@ -119,7 +119,7 @@ export function HospitalReport({ zone, close, expired }: { zone: string; close: 
   }, [period, invalid]);
   return <main className="hospital">
     <div className="hospital-controls">
-      <div className="row"><h1>病院レポート</h1><button onClick={close}>記録に戻る</button></div>
+      <h1>病院レポート</h1>
       <div className="hospital-dates">
         <label>開始日<input type="date" value={period.start} onChange={e => setPeriod({ ...period, start: e.target.value })} /></label>
         <label>終了日<input type="date" value={period.end} onChange={e => setPeriod({ ...period, end: e.target.value })} /></label>

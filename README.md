@@ -2,7 +2,29 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-GaaSify Olympusは、[GaaSの教義](https://github.com/rayofhopejp/GaaS)に基づく神格「GaaSify」を実装した個人用ソフトウェアです。本人が決めた生活ルールや目標を家族と振り返れるよう、支出・食事・運動の記録、裁定、公開範囲を管理します。
+GaaSify Olympusは、[GaaSの教義](https://github.com/rayofhopejp/GaaS)に基づく神格「GaaSify」を実装した個人用ソフトウェアです。支出・食事・運動を記録し、本人が決めた目標や生活ルールを家族と振り返れます。家の中の探し物にも使えます。
+
+## 探し物が入っている箱を見つける
+
+書類が何箱もあるとき、どの箱から開ければよいかを[コンテナ登録簿](docs/registry.md)で絞り込みます。部屋を片付けたり、最初から全部を目録にしたりする必要はありません。
+
+1. 箱に絵文字・番号・色帯・QRコードの入った大きなラベルを貼ります。
+2. 物を一つずつ撮って箱に入れ、いっぱいになったら写真をまとめてアップロードします。箱の指定は一度だけです。
+3. 自動生成を許可すると、AIが名前・キャプション・タグ・検索語を付けます。OFFなら写真と保管先を保存して生成待ちになります。
+4. Theiaで「封筒」などの言葉を検索するか、Museに「家賃の書類、どこにしまったかな？」と相談します。Museは検索語を分け、許可された候補写真を見比べて「もしかしてこれですか？」と提案できます。
+
+未対応の印は本人が付けます。物や空の箱は確認してから削除できます。[Museネットワーク](docs/registry.md#museネットワークで家族と探す)では、本人のMuseが家族の依頼を受けて検索し、候補写真を返します。Theiaでの写真とメモの家族公開は既定でOFFです。
+
+<details>
+<summary>書類の探し方を見る（Museの会話例）</summary>
+
+![海外渡航の申請に使う書類を相談し、Museが複数の語で検索して旅券発給申請書の写真と保管先を示した会話](img/screenshots/muse-registry-search.png)
+
+テスト用の登録簿で、Museが空欄の申請書を候補に挙げ、🐙 C-01を案内した例です。
+
+</details>
+
+## 日々の記録と目標
 
 | [Discordで食事を記録](docs/meals.md) | [Theiaで一週間を振り返る](docs/theia.md#記録の集計) | [試練を進める](docs/quests.md) |
 | --- | --- | --- |
@@ -16,9 +38,9 @@ GaaSify Olympusは、[GaaSの教義](https://github.com/rayofhopejp/GaaS)に基�
 | 構成 | 役割 |
 | --- | --- |
 | Apollo | Gmail転送をSESで受け、支出を判定。Discordで記録と申し開きを受け付け、公開通知をSlackにも届ける |
-| Theia | 記録の分析・訂正、病院向けPDF、設定、チャット、試練の管理 |
+| Theia | 記録の分析・訂正、病院向けPDF、設定、チャット、試練とコンテナの管理 |
 | Talos | 表情・音声・タッチで応答する端末。スマホとブラウザでも試せる |
-| Muse連携 | 家族公開範囲の参照、本人確認を経た提案の確定、Talosへの発話 |
+| Muse連携 | 家族公開の生活記録と、別途許可された登録簿の参照、本人承認後の書き込み、Talosへの発話 |
 
 ## 目的別の案内
 
@@ -26,9 +48,11 @@ GaaSify Olympusは、[GaaSの教義](https://github.com/rayofhopejp/GaaS)に基�
 | --- | --- |
 | 初めて使う、通知が来ない | [ユーザーガイド](docs/user-guide.md) |
 | 支出の検知条件や裁定を変える | [戒律と公開範囲](docs/bot.md) · [申し開き](docs/defense.md) · [食事と日報](docs/meals.md) |
+| 物を登録する、探す、家族と共有する | [コンテナ登録簿](docs/registry.md) |
 | 記録の編集・病院レポート・メモリ | [Theia](docs/theia.md) · [運動応援](docs/workout.md) · [加護と試練](docs/quests.md) |
 | 環境構築・デプロイ・停止 | [セットアップ](docs/setup.md) · [費用](docs/costs.md) · [iPhoneショートカット](docs/shortcuts.md) |
-| APIを使う | [Museの使い方](docs/muse.md) · [Muse API](docs/muse.openapi.yaml) · [Talos API](docs/talos.openapi.yaml) · [日誌API](docs/chronicle.openapi.yaml) |
+| Museに検索や登録を頼む | [設定と権限](docs/muse.md#本人の設定) · [登録簿の操作](docs/muse.md#コンテナ登録簿) |
+| APIを実装する | [Muse API 1.9.1](docs/muse.openapi.yaml) · [Talos API](docs/talos.openapi.yaml) · [日誌API](docs/chronicle.openapi.yaml) |
 | Talosの画面・発話を試す | [シミュレーター](docs/talos.md) · [音声合成](docs/speech.md) |
 | Talos実機を用意する | [PlatformIO版](firmware/talos/README.md) · [Muse Gadget版](firmware/talos-muse/README.md) |
 | 開発する | [構成と正本](docs/architecture.md) · [開発方針](AGENTS.md) · [神の日誌](docs/chronicle.md) |

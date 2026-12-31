@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { display } from '../../bot/src/chronicle.js';
 import { localTime } from './model.js';
@@ -88,7 +88,6 @@ function EditEntry({ entry, save }: { entry: Entry; save: (body: object) => void
 }
 
 export function ChroniclePanel({ csrf, zone, close }: { csrf: string; zone: string; close: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [entries, setEntries] = useState<Entry[]>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -103,8 +102,8 @@ export function ChroniclePanel({ csrf, zone, close }: { csrf: string; zone: stri
     } catch { setMessage('内容を確認し、最新の日誌を読み直してください。'); }
     finally { setBusy(false); }
   }
-  useEffect(() => { dialog.current?.showModal(); void load(); }, [csrf]);
-  return <dialog className="chronicle" ref={dialog} onCancel={close}>
+  useEffect(() => { void load(); }, [csrf]);
+  return <main className="menu-page chronicle">
     <div className="row"><h2>神の日誌</h2><button onClick={close}>閉じる</button></div>
     <button disabled={busy} onClick={() => void load()}>更新</button>
     {message && <p role="status">{message}</p>}
@@ -135,5 +134,5 @@ export function ChroniclePanel({ csrf, zone, close }: { csrf: string; zone: stri
         </fieldset>}
       </details>;
     })}
-  </dialog>;
+  </main>;
 }

@@ -152,7 +152,9 @@ dialog .row label { flex: 1; }
 .settings-panel .tabs button span { margin-right: 5px; }
 .muse-settings code { display: block; overflow-wrap: anywhere; padding: 12px; background: #101029; user-select: all; }
 .muse-settings .row { margin-block: 12px; }
-dialog.chronicle { width: min(680px, 94vw); overflow-wrap: anywhere; }
+.menu-page { width: min(640px, 94vw); margin: 20px auto; padding: 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; }
+.menu-page.chronicle { width: min(680px, 94vw); overflow-wrap: anywhere; }
+.menu-page .row label { flex: 1; }
 .chronicle details { border-top: 1px solid var(--line); margin-block: 12px; padding-block: 12px; }
 .chronicle summary { cursor: pointer; padding-block: 8px; font-weight: 600; }
 .chronicle time { display: block; font-size: .85rem; font-weight: 400; }
@@ -405,7 +407,7 @@ dialog.chat.talos {
 .screen .photo-preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .shutter { min-height: 48px; padding-inline: 10px; }
 
-dialog.workout {
+.menu-page.workout {
   width: min(100%, 520px);
   max-width: 100%;
   max-height: 100dvh;
@@ -446,7 +448,7 @@ dialog.workout {
 .workout form .primary { width: 100%; min-height: 60px; margin-top: 12px; font-size: 17px; }
 .workout [role=alert] { color: #ffc5b9; margin-block: 6px; }
 @media (max-width: 540px) {
-  dialog.workout { margin: 0; inset: 0; border: 0; border-radius: 0; height: 100dvh; }
+  .menu-page.workout { margin: 0; border: 0; border-radius: 0; }
 }
 @media (max-height: 670px) {
   .workout-stage { height: 140px; }
@@ -528,7 +530,7 @@ dialog.workout {
 @media print {
   :root, body { background: white; min-height: 0; }
   .hospital { width: auto; margin: 0; }
-  .hospital-controls { display: none; }
+  .hospital-controls, body:has(.hospital) header { display: none; }
   .hospital-sheet {
     margin: 0;
     padding: 0;
@@ -544,4 +546,53 @@ dialog.workout {
   .hospital-entry + .hospital-entry { margin-top: 2px; }
   .hospital-chart { margin: 6px 0; }
   .hospital-sheet:has(.hospital-day:nth-last-child(8)) .hospital-day { min-height: 25mm; }
+}
+
+.registry { padding: 24px 0 60px; max-width: 920px; }
+.registry > section, .registry-form, .registry-result { margin-top: 16px; }
+.registry .row.wrap { width: 100%; flex-wrap: wrap; }
+.registry input[type="search"] { flex: 1; min-width: 160px; }
+.registry fieldset { display: grid; gap: 12px; border: 1px solid var(--line); border-radius: 14px; min-width: 0; }
+.registry input[type="file"] { max-width: 100%; }
+.registry .registry-drop { padding: 16px; border: 2px dashed #7656a3; border-radius: 12px; }
+.registry-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 16px 0; }
+.registry-nav [aria-current="page"] { background: #7935d4; border-color: var(--accent); }
+.registry-boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 12px; margin: 14px 0; }
+.registry-boxes article { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.registry-box-name { width: 100%; text-align: left; padding: 12px; overflow-wrap: anywhere; border: 0; background: transparent; }
+.registry-box-actions { display: flex; gap: 6px; padding: 0 10px 10px; }
+.registry-box-actions button { flex: auto; padding: 8px; }
+.registry-boxes span { display: block; height: 9px; }
+.registry-boxes strong, .registry-where { display: block; font-size: 20px; font-weight: bold; }
+.registry details { margin: 14px 0; }
+.registry summary { color: var(--accent); padding: 8px 0; }
+.registry-result { display: flex; flex-wrap: wrap; gap: 16px; padding: 16px; border-radius: 14px; background: var(--panel); }
+.registry-result > div:last-child { flex: 1; min-width: min(100%, 250px); overflow-wrap: anywhere; }
+.registry-result .registry-where { color: #e3caff; }
+.registry-photos { display: flex; flex-wrap: wrap; gap: 8px; max-width: 100%; }
+.registry-photo { padding: 0; overflow: hidden; width: 144px; height: 144px; }
+.registry-photo img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.registry-photo.full { width: 100%; height: auto; }
+.registry-delete { overflow-wrap: anywhere; }
+.registry-dialog { width: min(560px, 94vw); }
+.registry-dialog .registry-form { margin-bottom: 0; }
+.registry-dialog fieldset { min-width: 0; }
+.registry-dialog input, .registry-dialog select, .registry-dialog textarea { max-width: 100%; }
+.registry-delete p, .registry-delete .registry-photos { margin: 12px 0; }
+.registry-danger { color: #ffb9bc; border-color: #a45b69; margin-top: 12px; }
+.registry-danger:hover { background: #54202f; }
+.registry-labels { display: grid; gap: 12px; margin: 12px 0; }
+.registry-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: white; color: black; border: 1px solid #777; padding-right: 6px; }
+.registry-label span { width: 8%; align-self: stretch; }
+.registry-label strong { font-size: clamp(20px, 6vw, 56px); white-space: nowrap; }
+@media print {
+  body:has(.registry-labels) { background: white; }
+  body:has(.registry-labels) #root *:not(:has(.registry-labels), .registry-labels, .registry-labels *) { display: none; }
+  .registry:has(.registry-labels) { padding: 0; width: 100%; margin: 0; }
+  .registry:has(.registry-labels) section, .registry:has(.registry-labels) details { padding: 0; margin: 0; }
+  .registry-labels { display: block; margin: 0; }
+  .registry-label { height: 78mm; margin-bottom: 6mm; break-inside: avoid; print-color-adjust: exact; }
+  .registry-label strong { font-size: 54pt; }
+  .registry-label svg { width: 24mm; height: 24mm; }
+  .registry-label:nth-child(3n+1):not(:first-child) { break-before: page; }
 }

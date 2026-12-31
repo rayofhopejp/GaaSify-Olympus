@@ -8,6 +8,7 @@
 | Discord・SES・定期処理 | [ハンドラー](../services/bot/src/handlers.ts) · [Bot](../services/bot/src/core.ts) · [v2契約](../packages/contracts/schemas/v2/) |
 | 申し開き・食事・試練 | [締切と裁定](../services/bot/src/defense.ts) · [日別集計](../services/bot/src/meals.ts) · [XPと公開範囲](../services/bot/src/quests.ts) |
 | Theiaの権限・記録 | [認証とAPI](../services/theia/src/api.ts) · [履歴と訂正](../services/theia/src/history.ts) · [集計](../services/theia/src/model.ts) |
+| [コンテナ登録簿](registry.md) | [記録と検索](../services/theia/src/registry.ts) · [画像と入力検証](../services/theia/src/registry-data.ts) · [生成](../services/theia/src/registry-captions.ts) · [Muse](../services/theia/src/registry-muse.ts) · [設計判断](adr/0029-registry.md) |
 | 外部連携 | [Muse](../services/theia/src/muse.ts) · [公開項目](../services/theia/src/muse-records.ts) · [提案](../services/theia/src/muse-proposals.ts) · [日誌](../services/theia/src/chronicle.ts) |
 | Talos | [端末認証](../services/talos/src/api.ts) · [発話キュー](../services/talos/src/muse-speech.ts) · [音声合成](../services/speech/src/tts.ts) |
 

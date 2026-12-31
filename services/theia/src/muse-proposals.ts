@@ -6,6 +6,7 @@ import { Conflict } from './history.js';
 import type { Records } from './history.js';
 import { apply, parseProposal, plan, ProposalError, uuid } from './muse-plan.js';
 import type { Plan, ProposalResult, ProposalType } from './muse-plan.js';
+import { Registry, finishErasure } from './registry.js';
 
 const lifetime = 120000;
 const receiptKey = (id: string) => 'MUSE#PROPOSAL#' + id;
@@ -22,7 +23,8 @@ type Receipt = {
 };
 type View = Pick<Receipt, 'proposalId' | 'type' | 'expiresAt'> & {
   status: Receipt['status'] | 'expired';
-  preview?: Plan['preview'];
+  preview?: Exclude<Plan, { type: 'registry_delete' | 'registry_container_delete' }>['preview'] |
+    Awaited<ReturnType<Registry['deletion'] | Registry['boxDeletion']>>['preview'];
   result?: ProposalResult;
   decision?: { status: string; points?: number };
 };
@@ -30,7 +32,8 @@ type Action = 'get' | 'confirm' | 'reject';
 
 export class MuseProposals {
   constructor(private readonly records: Records, private readonly store: BotStore,
-    private readonly now: () => number, private readonly guard: Condition, private readonly digest: string) {}
+    private readonly now: () => number, private readonly guard: Condition, private readonly digest: string,
+    private readonly registryEnabled = false, private readonly writeEnabled = false) {}
 
   private audit(receipt: Receipt, result: string) {
     const { proposalId, type } = receipt;
@@ -40,6 +43,8 @@ export class MuseProposals {
   private async find(id: string) {
     const row = await this.store.get<Receipt>(receiptKey(id));
     if (!row || row.value.digest !== this.digest) throw new ProposalError('proposal_not_found', 404);
+    if (row.value.type.startsWith('registry_') && !this.registryEnabled) throw new ProposalError('registry_disabled', 403);
+    if (row.value.type.startsWith('registry_') && row.value.type.endsWith('_delete') && !this.writeEnabled) throw new ProposalError('integration_write_disabled', 403);
     return row;
   }
 
@@ -56,6 +61,15 @@ export class MuseProposals {
         return { ...common, status: 'expired' };
       }
       // The owner can hide a record or a parent after a preview has been issued.
+      if (draft.value.type === 'registry_delete' || draft.value.type === 'registry_container_delete') {
+        const registry = new Registry(this.records.store, this.now);
+        const current = draft.value.type === 'registry_delete' ? await registry.deletion(draft.value.itemId) :
+          await registry.boxDeletion(draft.value.container);
+        if (current.revision !== draft.value.revision || ('boxRevision' in current && 'boxRevision' in draft.value && current.boxRevision !== draft.value.boxRevision) ||
+            ((await registry.config()).value.clearedAt ?? 0) !== draft.value.epoch) throw new Conflict();
+        if (expiresAt <= this.now()) return { ...common, status: 'expired' };
+        return { ...common, status, preview: current.preview };
+      }
       if (draft.value.type === 'quest_delete') {
         const target = await this.records.quests.publicDeletion(draft.value.preview.questId);
         if (!target) throw new ProposalError('quest_not_found', 404);
@@ -73,6 +87,9 @@ export class MuseProposals {
       if (expiresAt <= this.now()) return { ...common, status: 'expired' };
       return { ...common, status, preview: draft.value.preview };
     }
+    if (status === 'confirmed' && type === 'registry_delete' && result && 'itemId' in result) {
+      await finishErasure(this.records.store, result.itemId);
+    }
     if (includeDecision && status === 'confirmed' && result && 'accepted' in result && result.mode === 'judgment') {
       const item = await this.records.store.get<DefenseCase>('CASE#' + result.caseId);
       const judgment = item?.value.judgment;
@@ -85,22 +102,32 @@ export class MuseProposals {
 
   async create(raw: unknown) {
     const input = parseProposal(raw);
+    if (input.type.startsWith('registry_') && !this.registryEnabled) throw new ProposalError('registry_disabled', 403);
+    if (input.type.startsWith('registry_') && input.type.endsWith('_delete') && !this.writeEnabled) throw new ProposalError('integration_write_disabled', 403);
     const clientKey = 'MUSE#CLIENT#' + hash(this.digest + ':' + input.id);
-    const existing = await this.store.get<{ proposalId: string }>(clientKey);
-    if (existing) return this.view(await this.find(existing.value.proposalId));
+    const existing = await this.store.get<{ proposalId: string; target?: string }>(clientKey);
+    const target = input.type === 'registry_delete' ? hash(input.payload.itemId) :
+      input.type === 'registry_container_delete' ? hash(input.payload.container) : undefined;
+    if (existing) {
+      if (existing.value.target !== target) throw new Conflict();
+      return this.view(await this.find(existing.value.proposalId));
+    }
     const proposalId = randomUUID();
     const at = this.now();
-    const draft = await plan(this.records, input, proposalId, at);
+    const draft = await plan(this.records, input, proposalId, at, { store: this.store, guard: this.guard });
     const expiresAt = at + lifetime;
     const receipt: Receipt = { proposalId, type: input.type, expiresAt, digest: this.digest, version: this.guard.revision!,
       status: 'pending' };
     const saved = await this.store.commit([this.guard, { key: clientKey, revision: null }], [
-      { key: clientKey, value: { proposalId } }, { key: receiptKey(proposalId), value: receipt },
+      { key: clientKey, value: { proposalId, ...(target ? { target } : {}) } }, { key: receiptKey(proposalId), value: receipt },
       { key: draftKey(proposalId), value: draft, ttl: Math.ceil(expiresAt / 1000) }, this.audit(receipt, 'created'),
     ]);
-    if (saved) return { proposalId, type: input.type, expiresAt, status: 'pending', preview: draft.preview };
-    const replay = await this.store.get<{ proposalId: string }>(clientKey);
-    if (!replay) throw new Conflict();
+    if (saved) {
+      if (draft.type === 'registry_delete' || draft.type === 'registry_container_delete') return this.view(await this.find(proposalId));
+      return { proposalId, type: input.type, expiresAt, status: 'pending', preview: draft.preview };
+    }
+    const replay = await this.store.get<{ proposalId: string; target?: string }>(clientKey);
+    if (!replay || replay.value.target !== target) throw new Conflict();
     return this.view(await this.find(replay.value.proposalId));
   }
 
@@ -133,7 +160,7 @@ export class MuseProposals {
         const change = finish();
         if (!await this.store.commit(change.conditions, change.writes, change.deletes)) throw new Conflict();
       } else {
-        await apply(this.records, draft.value, id, this.now, finish);
+        await apply(this.records, draft.value, id, this.now, finish, { store: this.store, guard: this.guard });
       }
     } catch (error) {
       // A concurrent confirmation or a lost response may already have committed.

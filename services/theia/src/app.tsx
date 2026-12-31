@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { duplicateCandidates, amount, categories, csv, currencies, entriesInRange, flags, localDate, localTime, range, rates, scale, totals, yen, zoneOffset, scoresInRange, scoreSources, scoresCsv, outcomes, scoreTotals, group, recentWeek, dailyCalories, weightTotals } from './model.js';
 import { Goddess, ScoreIcon } from './portrait.js';
 import { QuestPage } from './quests.js';
+import { RegistryPage } from './registry-page.js';
 import { Workout } from './workout.js';
 import type { Proposal } from '@gaasify/contracts/quest';
 import { RecordChat } from './chat.js';
@@ -87,16 +88,25 @@ function App() {
     <button className="primary" disabled={busy}>ログイン</button>
     {error && <p role="alert">{error}</p>}
   </form></main>;
+  const panelOpen = !!(reviews || sessions || settings || shared);
+  const dismissPanel = () => {
+    setReviews(undefined);
+    setSessions(undefined);
+    setDevices(undefined);
+    setSettings(undefined);
+    setShared(undefined);
+    setError('');
+  };
   return <>
-    <Dashboard key={data.username} data={data} error={settings || sessions || reviews ? '' : error} busy={busy} api={api} onExpired={() => { setData(undefined); setSettings(undefined); }} />
+    <Dashboard panelOpen={panelOpen} dismissPanel={dismissPanel} key={data.username} data={data} error={settings || sessions || reviews ? '' : error} busy={busy} api={api} onExpired={() => { setData(undefined); setSettings(undefined); }} />
     {reviews && data.owner && <Reviews history={data} items={reviews} error={error} busy={busy}
       close={() => { setReviews(undefined); setError(''); }}
       save={async body => await api('reviews', body) && await api('reviews') && await api('history')} />}
-    {shared && <dialog ref={dialog => { if (dialog && !dialog.open) dialog.showModal(); }} onCancel={() => setShared(undefined)}>
+    {shared && <main className="menu-page">
       <div className="row"><h2>共有メモリ</h2><button onClick={() => setShared(undefined)}>閉じる</button></div>
       <h3>長期メモリ</h3><p className="defense">{shared.profile || '記録なし'}</p>
       <h3>最近の話題</h3><p className="defense">{shared.summary || '記録なし'}</p>
-    </dialog>}
+    </main>}
     {sessions && <SessionPanel sessions={sessions} username={data.username} zone={data.timezone} busy={busy} error={error}
       devices={data.owner ? devices : undefined} toggle={async device => {
         if (await api('talos-devices', { ...device, enabled: !device.enabled })) await api('talos-devices');
@@ -119,10 +129,8 @@ function SessionPanel({ sessions, username, zone, busy, error, close, revoke, de
   sessions: BrowserSession[]; username: string; zone: string; busy: boolean; error: string;
   close: () => void; revoke: (item: BrowserSession) => Promise<void>;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { dialog.current?.showModal(); }, []);
   const format = (time: number) => localTime(time, zone).slice(0, 16).replace('T', ' ');
-  return <dialog ref={dialog} onCancel={close} aria-label="ログイン中の端末">
+  return <main className="menu-page" aria-label="ログイン中の端末">
     <div className="row"><h2>ログイン中の端末</h2><button onClick={close}>閉じる</button></div>
     <p>{username === 'theia' ? '本人' : '家族'} · ログインから30日で再認証</p>
     {devices && <>
@@ -144,7 +152,7 @@ function SessionPanel({ sessions, username, zone, busy, error, close, revoke, de
       }}>{item.current ? 'この端末をログアウト' : 'この端末を失効'}</button>
     </article>)}
     {error && <p role="alert">{error}</p>}
-  </dialog>;
+  </main>;
 }
 
 function Metric<T>({ unit, current, previous, dateOf, summarize, days, start }: {
@@ -213,7 +221,7 @@ function Reviews({ history, items, error, busy, close, save }: {
   const reasons: Record<string, string> = { insufficient_evidence: '判断材料不足', ai_or_rules_disabled: 'AIまたはルールが停止中',
     budget_or_config_limit: '予算または設定上限', input_too_large: 'メールが長すぎる' };
   const pending = items.filter(item => !item.resolution);
-  return <dialog ref={node => { if (node && !node.open) node.showModal(); }} onCancel={close}>
+  return <main className="menu-page">
     <div className="row"><h2>判定保留 · {pending.length}件</h2><button onClick={close}>閉じる</button></div>
     <p className="hint">受信時刻と送信元を照合して支出を登録できます。登録後の採点や通知はありません。</p>
     {error && <p role="alert">{error}</p>}
@@ -227,7 +235,7 @@ function Reviews({ history, items, error, busy, close, save }: {
     {selected && <Editor history={history} initial="purchase" entry={null} readOnly={false} busy={busy} error={error}
       review={selected} close={() => select(undefined)}
       save={record => save({ id: selected.id, epoch: history.epoch, record })} />}
-  </dialog>;
+  </main>;
 }
 
 function Editor({ entry, history, save, close, error, busy, initial, readOnly, review }: {
@@ -496,7 +504,7 @@ function TheiaHeader({ children }: { children: ReactNode }) {
   </header>;
 }
 
-function Dashboard({ data, busy, error, api, onExpired }: { data: Data; onExpired: () => void; busy: boolean; error: string; api: (path: string, body?: unknown) => Promise<boolean> }) {
+function Dashboard({ data, busy, error, api, onExpired, panelOpen, dismissPanel }: { panelOpen: boolean; dismissPanel: () => void; data: Data; onExpired: () => void; busy: boolean; error: string; api: (path: string, body?: unknown) => Promise<boolean> }) {
   const today = localTime(Date.now(), data.timezone).slice(0, 10);
   const [period, setPeriod] = useState<Period>('week');
   const [date, setDate] = useState(today);
@@ -506,11 +514,20 @@ function Dashboard({ data, busy, error, api, onExpired }: { data: Data; onExpire
   const [journal, setJournal] = useState(false);
   const [report, setReport] = useState(false);
   const [workout, setWorkout] = useState(false);
+  const canLeaveWorkout = useRef<() => boolean>(null);
   const [showExcluded, setShow] = useState(false);
   const [editing, edit] = useState<Entry | null>();
   const [quests, setQuests] = useState<{ proposal?: Proposal } | undefined>(() => location.hash === '#quests' ? {} : undefined);
+  const [registry, setRegistry] = useState(() => location.hash.startsWith('#registry') ? location.hash : '');
   useEffect(() => {
-    const navigate = () => setQuests(location.hash === '#quests' ? {} : undefined);
+    const navigate = () => {
+      dismissPanel();
+      setJournal(false);
+      setWorkout(false);
+      setReport(false);
+      setQuests(location.hash === '#quests' ? {} : undefined);
+      setRegistry(location.hash.startsWith('#registry') ? location.hash : '');
+    };
     window.addEventListener('popstate', navigate);
     return () => window.removeEventListener('popstate', navigate);
   }, []);
@@ -519,13 +536,24 @@ function Dashboard({ data, busy, error, api, onExpired }: { data: Data; onExpire
     setQuests(proposal ? { proposal } : {});
     window.scrollTo(0, 0);
   }
-  function backToRecords() {
-    if (window.history.state?.fromDashboard) window.history.back();
-    else {
-      window.history.replaceState(null, '', location.pathname + location.search);
-      setQuests(undefined);
-      window.scrollTo(0, 0);
-    }
+  function go(destination: string) {
+    if (workout && canLeaveWorkout.current && !canLeaveWorkout.current()) return;
+    dismissPanel();
+    setReport(false);
+    setJournal(false);
+    setWorkout(false);
+    setQuests(undefined);
+    setRegistry('');
+    edit(undefined);
+    const hash = destination === 'quests' ? '#quests' : destination === 'items' ? '#registry/items' : '';
+    if (location.hash !== hash) window.history.pushState(null, '', location.pathname + location.search + hash);
+    window.scrollTo(0, 0);
+    if (destination === 'quests') setQuests({});
+    else if (destination === 'items') setRegistry(hash);
+    else if (destination === 'journal') setJournal(true);
+    else if (destination === 'report') setReport(true);
+    else if (destination === 'workout') setWorkout(true);
+    else if (destination !== 'records') void api(destination);
   }
   const [saved, setSaved] = useState(false);
   useEffect(() => {
@@ -542,14 +570,27 @@ function Dashboard({ data, busy, error, api, onExpired }: { data: Data; onExpire
     }
     setPeriod(next);
   }
-  if (report) return <HospitalReport zone={data.timezone} close={() => setReport(false)} expired={onExpired} />;
-  if (quests) return <>
-    <header className="quest-header"><div className="row wrap"><div className="brand"><img src="/img/gaasify.png" alt="" />GaaSify Theia</div>
-      <div className="actions"><button onClick={backToRecords}>記録に戻る</button>
-        <button onClick={() => api('logout', {})} disabled={busy}>ログアウト</button></div>
-    </div></header>
-    <QuestPage owner={data.owner} csrf={data.csrf} {...quests} onExpired={onExpired} />
-  </>;
+  const header = <TheiaHeader>
+    <button onClick={() => go('records')}>記録</button>
+    {data.owner ? <button onClick={() => go('settings')} disabled={busy}><span aria-hidden="true">⚙️</span>設定</button> :
+      <button onClick={() => go('shared-memory')} disabled={busy}><span aria-hidden="true">💭</span>共有メモリ</button>}
+    <button onClick={() => api('history')} disabled={busy}><span aria-hidden="true">🔄</span>更新</button>
+    <button onClick={() => go('quests')}><span aria-hidden="true">⚔️</span>加護と試練</button>
+    <button onClick={() => go('items')}><span aria-hidden="true">🔎</span>物品管理</button>
+    <button onClick={() => go('journal')}><span aria-hidden="true">📖</span>神の日誌</button>
+    <button onClick={() => go('report')}><span aria-hidden="true">📋</span>病院レポート</button>
+    {data.owner && <button onClick={() => go('workout')}><span aria-hidden="true">🏃</span>運動応援</button>}
+    {data.owner && <button onClick={() => go('reviews')} disabled={busy}><span aria-hidden="true">🔎</span>判定保留</button>}
+    <button className="nav-devices" onClick={() => go('sessions')} disabled={busy}><span aria-hidden="true">📱</span>端末</button>
+    <button className="nav-logout" onClick={() => { if (!workout || canLeaveWorkout.current?.()) void api('logout', {}); }} disabled={busy}><span aria-hidden="true">🚪</span>ログアウト</button>
+  </TheiaHeader>;
+  if (panelOpen) return header;
+  if (report) return <>{header}<HospitalReport zone={data.timezone} expired={onExpired} /></>;
+  if (journal) return <>{header}<ChroniclePanel csrf={data.csrf} zone={data.timezone} close={() => setJournal(false)} /></>;
+  if (workout) return <>{header}<Workout csrf={data.csrf} epoch={data.epoch} close={() => setWorkout(false)}
+    canLeave={canLeaveWorkout} updated={() => void api('history')} expired={onExpired} /></>;
+  if (quests) return <>{header}<QuestPage owner={data.owner} csrf={data.csrf} {...quests} onExpired={onExpired} /></>;
+  if (registry) return <>{header}<RegistryPage route={registry} owner={data.owner} csrf={data.csrf} expired={onExpired} /></>;
   const latest = data.scores.find(score => !score.excluded && score.date >= bounds.start && score.date <= bounds.end);
   const current = entriesInRange(data, bounds.start, bounds.end);
   const previous = entriesInRange(data, bounds.previous, bounds.previousEnd);
@@ -562,20 +603,7 @@ function Dashboard({ data, busy, error, api, onExpired }: { data: Data; onExpire
   const candidates = data.owner && tab === 'activity' ? duplicateCandidates(data.entries)
     .filter(pair => pair.some(entry => visibleIds.has(entry.id))) : [];
   const displayPeriod = (a: string, b: string) => a === b ? a : a + ' 〜 ' + b;
-  return <><TheiaHeader>
-    {data.owner ? <button onClick={() => api('settings')} disabled={busy}><span aria-hidden="true">⚙️</span>設定</button> :
-      <button onClick={() => api('shared-memory')} disabled={busy}><span aria-hidden="true">💭</span>共有メモリ</button>}
-    <button onClick={() => api('history')} disabled={busy}><span aria-hidden="true">🔄</span>更新</button>
-    <button onClick={() => openQuests()}><span aria-hidden="true">⚔️</span>加護と試練</button>
-    <button onClick={() => setJournal(true)}><span aria-hidden="true">📖</span>神の日誌</button>
-    <button onClick={() => setReport(true)}><span aria-hidden="true">📋</span>病院レポート</button>
-    {data.owner && <button onClick={() => setWorkout(true)}><span aria-hidden="true">🏃</span>運動応援</button>}
-    {data.owner && <button onClick={() => api('reviews')} disabled={busy}><span aria-hidden="true">🔎</span>判定保留</button>}
-    <button className="nav-devices" onClick={() => api('sessions')} disabled={busy}><span aria-hidden="true">📱</span>端末</button>
-    <button className="nav-logout" onClick={() => api('logout', {})} disabled={busy}><span aria-hidden="true">🚪</span>ログアウト</button>
-  </TheiaHeader>
-    {journal && <ChroniclePanel csrf={data.csrf} zone={data.timezone} close={() => setJournal(false)} />}
-    {workout && <Workout csrf={data.csrf} epoch={data.epoch} close={() => setWorkout(false)} updated={() => void api('history')} expired={onExpired} />}
+  return <>{header}
     <main className="wrap">
       <div className="row intro"><div className="intro-title">
         <Goddess expression={expression} score={latest} />

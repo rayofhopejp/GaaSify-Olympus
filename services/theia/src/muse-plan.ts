@@ -16,6 +16,9 @@ import { parseEdit, planEdit, applyEdit } from './muse-edits.js';
 import { parseExpense, planExpense, applyExpense } from './muse-expense.js';
 import type { ExpenseResult } from './muse-expense.js';
 import { publicText } from './muse-records.js';
+import { registryInput, registryPlan, registryApply } from './registry-muse.js';
+import type { RegistryResult } from './registry-muse.js';
+import { Registry } from './registry.js';
 export { ProposalError, uuid };
 
 export function parseProposal(raw: unknown) {
@@ -23,6 +26,12 @@ export function parseProposal(raw: unknown) {
   if (typeof clientProposalId !== 'string' || !uuid.test(clientProposalId)) throw new ProposalError('invalid_payload');
   const id = clientProposalId.toLowerCase();
   switch (type) {
+    case 'registry_create':
+    case 'registry_container_delete':
+    case 'registry_delete':
+    case 'registry_import':
+    case 'registry_pending':
+    case 'registry_feedback': return registryInput(type, id, payload);
     case 'expense_record': return { id, type, payload: parseExpense(payload) } as const;
     case 'quest_create': {
       const p = object(payload, ['title', 'kind', 'parentId', 'dueDate', 'xp', 'recurrence']);
@@ -68,13 +77,16 @@ export function parseProposal(raw: unknown) {
 
 type Input = ReturnType<typeof parseProposal>;
 export type ProposalType = Input['type'];
-type Result = ExpenseResult | { questId: string; xp?: number; blessing?: string; deleted?: true } |
+type Result = RegistryResult | ExpenseResult | { questId: string; xp?: number; blessing?: string; deleted?: true } |
   { recordId: string; caseId?: string; kcal?: number; blessing?: number } |
   { caseId: string; accepted: true; mode: 'late' | 'judgment' };
 export type ProposalResult = Result;
 const onConfirm = '確定時に計算';
 
-export async function plan(records: Records, input: Input, operation: string, now: number) {
+export async function plan(records: Records, input: Input, operation: string, now: number, access: Pick<StoreChange, 'store'> & { guard: import('@gaasify/ports/bot').Condition }) {
+  if (input.type === 'registry_container_delete' || input.type === 'registry_delete' || input.type === 'registry_create' || input.type === 'registry_import' || input.type === 'registry_feedback' || input.type === 'registry_pending') {
+    return registryPlan(new Registry(records.store, () => now), access, input);
+  }
   const bot = new MailBot(records.store, { now: () => now });
   const { value: config, revision } = await bot.configRecord();
   const epoch = config.clearedAt ?? 0;
@@ -160,7 +172,10 @@ export async function plan(records: Records, input: Input, operation: string, no
 
 export type Plan = Awaited<ReturnType<typeof plan>>;
 export async function apply(records: Records, draft: Plan, operation: string, now: () => number,
-  approve: (result: Result) => StoreChange) {
+  approve: (result: Result) => StoreChange, access: { store: StoreChange['store']; guard: import('@gaasify/ports/bot').Condition }) {
+  if (draft.type === 'registry_container_delete' || draft.type === 'registry_delete' || draft.type === 'registry_create' || draft.type === 'registry_import' || draft.type === 'registry_feedback' || draft.type === 'registry_pending') {
+    return registryApply(new Registry(records.store, now), access, draft, approve);
+  }
   if (draft.type === 'expense_record') return applyExpense(records, draft, now, approve);
   if (draft.type === 'quest_delete') {
     await records.quests.change(draft.request, result => approve({ questId: result.id, deleted: true }));
