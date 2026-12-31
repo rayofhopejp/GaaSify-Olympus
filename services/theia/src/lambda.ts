@@ -13,6 +13,7 @@ import { AdminInitiateAuthCommand, CognitoIdentityProviderClient } from '@aws-sd
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { DynamoBotStore, OpenAIMailClassifier } from '@gaasify/adapters/bot';
+import { XClient, XSecrets } from '../../bot/src/x-client.js';
 import { SecretsManagerClient, GetSecretValueCommand } from '@aws-sdk/client-secrets-manager';
 import type { ChatAI } from '@gaasify/ports/bot';
 import type { DynamoDBStreamEvent, LambdaFunctionURLEvent, LambdaFunctionURLResult } from 'aws-lambda';
@@ -63,6 +64,9 @@ const chat: ChatAI = {
 };
 const records = new Records(new DynamoBotStore(client, process.env.TABLE_NAME!, process.env.OWNER_ID!, true), Date.now, chat);
 const auth = new DynamoBotStore(client, process.env.AUTH_TABLE!, 'theia');
+const xClient = process.env.X_CLIENT_ARN && process.env.X_TOKENS_ARN && process.env.X_USER_ID && process.env.X_USERNAME ?
+  new XClient(new XSecrets(process.env.X_CLIENT_ARN, process.env.X_TOKENS_ARN),
+    { id: process.env.X_USER_ID, username: process.env.X_USERNAME }) : undefined;
 const speech = process.env.TTS_SECRET_ARN && process.env.TTS_TABLE ? new Speech(
   new DynamoBotStore(client, process.env.TTS_TABLE, 'speech'), async () => {
     const result = await secrets.send(new GetSecretValueCommand({ SecretId: process.env.TTS_SECRET_ARN! }),
@@ -105,7 +109,7 @@ export async function handler(event: LambdaFunctionURLEvent | DynamoDBStreamEven
   const binary = route === photoPath ? maxPhotoTurnBytes : route === conversationPath || browser && route === conversationPath + '/memo' ? maxWavBytes : 0;
   const limit = binary ? Math.ceil(binary / 3) * 4 : route === conversationPath + '/audio' ? 4096 : 1024;
   if ((device || browser) && (event.body?.length ?? 0) > limit) return { statusCode: 413, headers };
-  const api = device ? talos : new TheiaApi(records, auth, provider, origin, Date.now, speech, devices, browserTalos, muse);
+  const api = device ? talos : new TheiaApi(records, auth, provider, origin, Date.now, speech, devices, browserTalos, muse, undefined, xClient);
   const response = await api.handle(new Request(origin + path + (event.rawQueryString ? '?' + event.rawQueryString : ''), {
     method, headers: { ...event.headers, cookie: event.cookies?.join('; ') ?? event.headers.cookie ?? '' },
     ...(method === 'POST' ? { body: event.isBase64Encoded ? Buffer.from(event.body ?? '', 'base64') : event.body ?? '' } : {}),

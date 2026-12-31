@@ -1,5 +1,8 @@
 import { ChronicleApi, chroniclePath } from './chronicle.js';
 import { MuseApi, musePrefix } from './muse.js';
+import { XSettings } from './x-settings.js';
+import { callbackPath, XError } from '../../bot/src/x-client.js';
+import type { XClient } from '../../bot/src/x-client.js';
 import { hospitalReport, InvalidQuery } from './muse-data.js';
 import { InvalidQuest, QuestConflict } from '../../bot/src/quests.js';
 import { browserPrefix } from '../../talos/src/protocol.js';
@@ -61,7 +64,7 @@ export class TheiaApi {
   constructor(private readonly records: Records, private readonly auth: BotStore,
     private readonly provider: Authenticator, private readonly origin: string, private readonly now = Date.now, private readonly speech?: Speech, private readonly devices?: BotStore,
     private readonly browserTalos?: TalosApi, private readonly muse = new MuseApi(records, auth, now, speech),
-    private readonly chronicle = new ChronicleApi(records, now)) {}
+    private readonly chronicle = new ChronicleApi(records, now), private readonly xClient?: XClient) {}
 
   private async talosDevices(body?: unknown) {
     if (!this.devices) return json(200, []);
@@ -134,6 +137,11 @@ export class TheiaApi {
     }
     const origin = request.headers.get('origin');
     const denied = () => json(403, { error: '操作を確認できません。' });
+    if (path === callbackPath) {
+      if (method !== 'GET' || url.protocol !== 'https:' || url.origin !== this.origin) return denied();
+      return new XSettings(this.records.store, this.auth, this.xClient, this.origin, this.now).callback(request)
+        .catch(() => json(503, { error: '認可を確認できません。' }));
+    }
     if (url.protocol !== 'https:' || url.origin !== this.origin || (origin && origin !== this.origin) ||
       request.headers.get('sec-fetch-site') === 'cross-site' || request.headers.get('x-theia') !== '1') return denied();
     const talos = path.startsWith(browserPrefix);
@@ -228,6 +236,16 @@ export class TheiaApi {
         return json(200, { ...answer, ticket });
       }
       const actor = { store: this.auth, session: session.key, guard: { key: session.key, revision: session.revision } };
+      if (path === '/api/x-guard' || path === '/api/x-guard/authorize') {
+        const settings = new XSettings(this.records.store, this.auth, this.xClient, this.origin, this.now);
+        if (path.endsWith('/authorize') && method === 'POST') {
+          const result = await settings.start(actor.guard);
+          return json(200, { url: result.url }, result.cookie);
+        }
+        if (path === '/api/x-guard' && method === 'GET') return json(200, { ...await settings.list(), username: this.xClient?.account.username ?? null });
+        if (path === '/api/x-guard' && method === 'POST') return json(200, await settings.change(body, actor.guard));
+        return denied();
+      }
       if (path === '/api/chronicle-settings') {
         if (method === 'GET') return json(200, await this.chronicle.settings());
         if (method === 'POST') return json(200, await this.chronicle.change(body, actor));
@@ -317,6 +335,7 @@ export class TheiaApi {
       if (path.startsWith('/api/registry') && (error instanceof InvalidEdit || error instanceof ProposalError)) {
         return json(400, { error: '写真の形式・サイズ、入力内容を確認してください。番号や住所などは記入できません。' });
       }
+      if (error instanceof XError) return json(400, { error: 'X連携の設定を確認してください。' });
       if (error instanceof RegistrationError) return json(400, { error: error.message });
       if (error instanceof InvalidEdit || error instanceof InvalidQuest) return json(400, { error: '日時や数値を確認してください。' });
       if (error instanceof EditConflict) return json(409, { error: '変更案は期限切れか処理済みです。もう一度依頼してください。' });

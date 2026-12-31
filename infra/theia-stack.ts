@@ -58,6 +58,15 @@ export class TheiaStack extends Stack {
       conditions: { 'ForAllValues:StringEquals': { 'dynamodb:LeadingKeys': [owner.valueAsString] } },
     }));
     const url = fn.addFunctionUrl({ authType: lambda.FunctionUrlAuthType.NONE });
+    const xClient = Fn.importValue('GaaSifyBot-XGuardClient');
+    const xTokens = Fn.importValue('GaaSifyBot-XGuardTokens');
+    const account = Fn.split(':', Fn.importValue('GaaSifyBot-XGuardAccount'));
+    fn.addEnvironment('X_USER_ID', Fn.select(0, account));
+    fn.addEnvironment('X_USERNAME', Fn.select(1, account));
+    fn.addEnvironment('X_CLIENT_ARN', xClient);
+    fn.addEnvironment('X_TOKENS_ARN', xTokens);
+    fn.addToRolePolicy(new iam.PolicyStatement({ actions: ['secretsmanager:GetSecretValue'], resources: [xClient] }));
+    fn.addToRolePolicy(new iam.PolicyStatement({ actions: ['secretsmanager:PutSecretValue'], resources: [xTokens] }));
     const stream = Fn.importValue('GaaSifyBot-RegistryStream');
     fn.addToRolePolicy(new iam.PolicyStatement({
       actions: ['dynamodb:DescribeStream', 'dynamodb:GetRecords', 'dynamodb:GetShardIterator', 'dynamodb:ListStreams'],

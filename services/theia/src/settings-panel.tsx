@@ -5,6 +5,7 @@ import { categories } from './model.js';
 import { ChronicleSettings } from './chronicle-panel.js';
 import { TalosUtterances } from './talos-utterances.js';
 import { MuseSettings } from './muse-settings.js';
+import { XPanel } from './x-panel.js';
 import { MotionSetting } from './portrait.js';
 import type { MemoryItem } from './memory.js';
 import type { Settings } from './settings.js';
@@ -23,7 +24,7 @@ export function SettingsPanel({ data, csrf, busy, error, close, save, loadMemory
   save: (path: string, body: unknown) => Promise<boolean>;
   loadMemory: (scope: 'personal' | 'shared') => Promise<boolean>;
 }) {
-  const [section, setSection] = useState<'settings' | 'rules' | 'memory' | 'muse' | 'utterances' | 'chronicle'>('settings');
+  const [section, setSection] = useState<'settings' | 'rules' | 'memory' | 'muse' | 'utterances' | 'chronicle' | 'x'>(location.hash.startsWith('#x-guard-') ? 'x' : 'settings');
   const [editing, setEditing] = useState<BotRule>();
   const [mealEnabled, setMealEnabled] = useState(data.settings.meal.kcal !== null);
   const { scope } = data;
@@ -81,6 +82,7 @@ export function SettingsPanel({ data, csrf, busy, error, close, save, loadMemory
       {([
         ['settings', '📜', '契約（Bot設定）'], ['rules', '⚖️', '戒律'],
         ['utterances', '🔊', 'Talosに話してもらう'], ['muse', '🔗', 'Muse連携'],
+        ['x', '🛡️', 'X投稿ガード'],
         ['memory', '💭', 'メモリ'], ['chronicle', '📖', '神の日誌'],
       ] as const).map(([id, icon, title]) => <button key={id} aria-pressed={section === id}
         onClick={() => { setSection(id); setMessage(''); }}><span aria-hidden="true">{icon}</span>{title}</button>)}
@@ -88,6 +90,7 @@ export function SettingsPanel({ data, csrf, busy, error, close, save, loadMemory
     {section === 'chronicle' && <ChronicleSettings csrf={csrf} />}
     {section === 'utterances' && <TalosUtterances csrf={csrf} />}
     {section === 'muse' && <MuseSettings csrf={csrf} />}
+    {section === 'x' && <XPanel csrf={csrf} />}
     <form hidden={section !== 'settings'} onSubmit={submit} onChange={() => { setOperation(crypto.randomUUID()); setMessage(''); }}>
       <fieldset disabled={busy}>
         <p className="hint">神との取り決めはいつでも変更できます。変更前後の値はDiscordのチャンネルに公開されます。</p>

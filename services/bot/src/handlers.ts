@@ -1,4 +1,7 @@
 import { deliverChronicles } from './chronicle.js';
+import { XClient, XSecrets } from './x-client.js';
+import { XWorker } from './x-worker.js';
+import { xConfig } from './x-guard.js';
 import { pruneEvents } from './muse-events.js';
 import { Announcements } from '../../speech/src/announcements.js';
 import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
@@ -135,6 +138,18 @@ export async function receive(event: SESEvent): Promise<void> {
       schemaVersion: '2.0', kind: 'ses-mail', messageId: mail.messageId, receivedAt: Date.parse(mail.timestamp),
     }));
   }
+}
+
+export async function xGuard(): Promise<void> {
+  const store = new DynamoBotStore(documents, env('TABLE_NAME'), env('DISCORD_OWNER_ID'));
+  if (!await store.get(xConfig)) return;
+  const x = new XClient(new XSecrets(env('X_CLIENT_ARN'), env('X_TOKENS_ARN')),
+    { id: process.env.X_USER_ID ?? '', username: process.env.X_USERNAME ?? '' });
+  const { discord, slack } = await transports();
+  await new XWorker(store, { x, discord: key => discord.mentionX(key),
+    ...(slack ? { slack: id => slack.mentionX(id) } : {}),
+    classify: async input => new OpenAIMailClassifier(field(await secret('OPENAI_SECRET_ARN'), 'apiKey')).classifyPost(input),
+  }).tick();
 }
 
 export async function delivery(): Promise<void> {

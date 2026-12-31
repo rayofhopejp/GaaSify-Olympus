@@ -12,6 +12,7 @@ import './integration/meals.test.js';
 import './integration/theia.test.js';
 import './integration/muse.test.js';
 import './integration/registry.test.js';
+import './integration/x-guard.test.js';
 import './integration/muse-speech.test.js';
 import './integration/chronicle.test.js';
 import './integration/theology.test.js';

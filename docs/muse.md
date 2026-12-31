@@ -1,6 +1,6 @@
 # Muse連携
 
-カスタムコネクタを設定する本人と、提案を実行するエージェント向けです。項目・制限・エラーは[OpenAPI 1.10.0](muse.openapi.yaml)を参照してください。Olympusが記録・裁定・XPの正本です。
+カスタムコネクタを設定する本人と、提案を実行するエージェント向けです。項目・制限・エラーは[OpenAPI 1.11.0](muse.openapi.yaml)を参照してください。Olympusが記録・裁定・XPの正本です。
 
 ## 本人の設定
 
@@ -64,6 +64,30 @@
 - `registry_container_delete` の `payload` は `{"container":"C-07"}` です。空のコンテナだけを対象にします。識別子、愛称、置き場所、写真枚数を確認します。確定結果は `{"container":"C-07","deleted":true}` です。番号は再利用しません。
 
 どちらも元に戻せません。本人の明示的な承認を得てから120秒の提案期限内に確定します。許可不足は403、対象が存在しないか削除済みなら404（`registry_item_not_found` または `registry_container_not_found`）、中身がある場合は409（`registry_container_not_empty`）です。対象の変更や同じ提案IDで別の対象を指定した場合は409、期限切れは410です。確定済みの同じ提案を再確定すると同じ結果を返します。通信が途切れた場合は同じ提案の状態を確認してください。
+
+## X投稿ガード
+
+[設定と段階的な試験](x-guard.md)を確認してください。Theiaの「設定 → Muse連携」で本人が「X投稿ガードの参照」と「X投稿ガードの書き込み」を個別に許可します。どちらも既定OFFです。通常の書き込み許可とは独立し、連携停止・キー失効・再発行で両方解除されます。本人だけの会話で扱い、家族・第三者・Talosには共有しません。
+
+### 承認済み投稿の登録
+
+本人が文面を承認したら、投稿前に `POST x-guard/approved-posts` へ `clientRequestId`（UUID）、`source`（`muse` または `approved_external`）、`textHash`、`expiresAt`（UTCミリ秒、最大24時間先）を送ります。登録が成功してから投稿します。本文のハッシュは次の順で作ります。
+
+1. Unicode NFCで正規化する。
+2. CRLFとCRをLFに統一し、前後の空白を取り除く。
+3. UTF-8でSHA-256を計算し、64桁の小文字16進数にする。
+
+同文でも投稿ごとに登録します。投稿直後に別のUUIDで `postId` と同じ `textHash` を登録します。再送は同じUUIDと同じ内容を使います。`registrationId` と `closed` が返り、未決案件があれば承認済みとして終了します。WoopSocialなどの告知も本人のMuseが事前・事後に登録します。
+
+### 案件と決定
+
+`GET x-guard/cases?status=open` で未決案件、`status=all` で履歴を取得します。結果の `settings` で連携状態も分かります。即時通知は家族用Discordと、Webhookと本人IDを設定したSlackへのメンションです。Museは `events` をポーリングし、案件ID、レベル、期限、固定の結果コードから詳細を再取得します。Xイベントは `x_guard_case_opened`、`x_guard_mentioned`、`x_guard_kept`、`x_guard_deleted`、`x_guard_auth_error` です。
+
+`x_guard_decision` の `payload` に `caseId` と `action` を指定します。保持は `keep`、申し開きは `defend` と `explanation`（1〜1,000文字）、即時削除は `delete_now` です。削除は自動削除モードだけで使えます。プレビューで対象、期限、タイマー停止、削除の有無を本人に示します。提案は120秒以内かつ案件の期限前に承認してください。申し開きの確定でタイマーが止まり、再判定に進みます。即時削除の確定は削除依頼の受付を表し、実際の結果は案件一覧で確認します。競合は409、権限不足は403です。
+
+本人のMuseに送る例
+
+> X投稿ガードの未決案件を確認して。対象の投稿に「テストのために投稿しました」と申し開きする提案を作って。投稿と削除予定時刻を見せて、私が承認するまで確定しないで。
 
 ## 提案と確定
 

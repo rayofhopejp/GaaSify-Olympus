@@ -26,7 +26,14 @@ test('Theia uses admin-only Cognito and an isolated HTTPS function URL', () => {
 
 test('CDK defines serverless bot resources, encrypted queues, permanent retention and no Mac/NAT/RDS', () => {
   const template = Template.fromStack(new BotStack(new App(), 'TestBot'));
-  template.resourceCountIs('AWS::Lambda::Function', 5);
+  template.resourceCountIs('AWS::Lambda::Function', 6);
+  template.hasResourceProperties('AWS::Lambda::Function', { Handler: 'handlers.xGuard', Timeout: 50 });
+  template.hasParameter('XGuardUserId', { Default: '' });
+  template.hasParameter('XGuardUsername', { Default: '' });
+  template.hasResourceProperties('AWS::Lambda::Function', { Handler: 'handlers.xGuard', Environment: { Variables: {
+    X_USER_ID: { Ref: 'XGuardUserId' }, X_USERNAME: { Ref: 'XGuardUsername' },
+  } } });
+  template.hasResourceProperties('AWS::Events::Rule', { ScheduleExpression: 'rate(1 minute)' });
   template.hasResourceProperties('AWS::S3::Bucket', { LifecycleConfiguration: { Rules: [Match.objectLike({ ExpirationInDays: 7 })] } });
   const recipient = { 'Fn::Join': ['', ['gaasify@', { Ref: 'InboundDomain' }]] };
   template.hasParameter('TheiaUrl', { Type: 'String', Default: '' });

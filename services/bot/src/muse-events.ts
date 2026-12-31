@@ -14,7 +14,11 @@ export type PublicEvent = {
   pose?: SpeechPose;
   points?: number;
 };
-export type JournalEvent = PublicEvent & { entryId?: string; questId?: string; chronicleId?: string };
+export type GuardEvent = {
+  type: 'x_guard_case_opened' | 'x_guard_mentioned' | 'x_guard_kept' | 'x_guard_deleted' | 'x_guard_auth_error';
+  caseId: string | null; level: 'low' | 'medium' | 'high' | 'critical' | null; deadline: number | null; result: string;
+};
+export type JournalEvent = (PublicEvent | GuardEvent) & { entryId?: string; questId?: string; chronicleId?: string };
 export type EventRow = JournalEvent & { occurredAt: number; sequence: number };
 export type EventHead = { occurredAt: number; sequence: number };
 

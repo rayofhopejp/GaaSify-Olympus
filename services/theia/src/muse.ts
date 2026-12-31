@@ -6,6 +6,8 @@ import type { Speech } from '../../speech/src/tts.js';
 import { MailBot } from '../../bot/src/core.js';
 import { retentionMs } from '../../bot/src/muse-events.js';
 import { MuseProposals } from './muse-proposals.js';
+import { XGuard } from '../../bot/src/x-guard.js';
+import { approval } from './x-muse.js';
 import { Registry } from './registry.js';
 import { labelPdf, labelUrl } from './registry-label.js';
 import { stage } from './registry-muse.js';
@@ -24,10 +26,12 @@ const accessPrefix = 'MUSE#ACCESS#';
 const accessKey = (at: number) => accessPrefix + String(at).padStart(16, '0');
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const minute = 60000;
-type Integration = { enabled: boolean; writeEnabled?: boolean; registry?: boolean; registryPhotos?: boolean; digest: string | null };
+type Integration = { enabled: boolean; writeEnabled?: boolean; registry?: boolean; registryPhotos?: boolean; xRead?: boolean; xWrite?: boolean; digest: string | null };
 type Access = { at: number; endpoint: string; status: number; count: number };
 const actions = { issue: '発行', revoke: '失効', enable: '有効化', disable: '停止', enable_write: '書き込み有効化', disable_write: '書き込み停止',
   enable_registry: '登録簿の参照許可', disable_registry: '登録簿の参照停止',
+  enable_x_read: 'X投稿ガードの参照許可', disable_x_read: 'X投稿ガードの参照停止',
+  enable_x_write: 'X投稿ガードの書き込み許可', disable_x_write: 'X投稿ガードの書き込み停止',
   enable_registry_photos: '登録簿の写真参照許可', disable_registry_photos: '登録簿の写真参照停止' } as const;
 const off: Integration = { enabled: false, digest: null };
 const guard = (row: RecordValue<Integration> | null) => ({ key: configKey, revision: row?.revision ?? null });
@@ -60,6 +64,7 @@ export class MuseApi {
     const last = recent[0] ?? (await this.store.query<Access>(accessPrefix, { descending: true, limit: 1 }))[0];
     return { talos, enabled: current.enabled, writeEnabled: !!current.writeEnabled, hasKey: !!current.digest, version: config?.revision ?? 0,
       ...(current.registry !== undefined ? { registry: current.registry, registryPhotos: !!current.registryPhotos } : {}),
+      ...(current.xRead !== undefined ? { xRead: current.xRead, xWrite: !!current.xWrite } : {}),
       lastAccessAt: last?.value.at ?? null, accessCount24h: recent.length };
   }
 
@@ -95,13 +100,26 @@ export class MuseApi {
       if (before.registryPhotos !== undefined) next.registryPhotos = false;
     }
     if (action === 'disable_registry_photos') next.registryPhotos = false;
+    if (action.startsWith('enable_x_') && (!next.enabled || !next.digest)) throw new InvalidEdit();
+    if (action === 'enable_x_read') next.xRead = true;
+    if (action === 'enable_x_write') {
+      if (!next.xRead) throw new InvalidEdit();
+      next.xWrite = true;
+    }
+    if (action === 'disable_x_write') next.xWrite = false;
+    if (action === 'disable_x_read' || action === 'disable' || action === 'issue' || action === 'revoke') {
+      if (before.xRead !== undefined) next.xRead = false;
+      if (before.xWrite !== undefined) next.xWrite = false;
+    }
     if (next.digest === before.digest && next.enabled === before.enabled && !!next.writeEnabled === !!before.writeEnabled &&
+        !!next.xRead === !!before.xRead && !!next.xWrite === !!before.xWrite &&
         !!next.registry === !!before.registry && !!next.registryPhotos === !!before.registryPhotos) return { saved: false };
 
     const bot = new MailBot(this.records.store, { now: this.now });
     const config = await bot.configRecord();
     const describe = (v: Integration) => (v.enabled ? 'ON' : 'OFF') + ' / 書き込み ' + (v.writeEnabled ? 'ON' : 'OFF') + ' / APIキー ' + (v.digest ? '発行済み' : 'なし') +
-      (v.registry !== undefined ? ' / 登録簿 ' + (v.registry ? 'ON' : 'OFF') + ' / 写真 ' + (v.registryPhotos ? 'ON' : 'OFF') : '');
+      (v.registry !== undefined ? ' / 登録簿 ' + (v.registry ? 'ON' : 'OFF') + ' / 写真 ' + (v.registryPhotos ? 'ON' : 'OFF') : '') +
+      (v.xRead !== undefined ? ' / X参照 ' + (v.xRead ? 'ON' : 'OFF') + ' / X書き込み ' + (v.xWrite ? 'ON' : 'OFF') : '');
     const operation = key && before.digest ? '再発行' : actions[action as keyof typeof actions];
     const audit = { key: 'MUSEAUDIT#' + randomUUID(), value: { at: this.now(), operation, before: describe(before), after: describe(next) } };
     const changes: StoreChange[] = [{ store: this.records.store, conditions: [{ key: 'CONFIG', revision: config.revision }],
@@ -158,9 +176,10 @@ export class MuseApi {
     const route = /^proposals\/([^/]+)(?:\/(confirm|reject))?$/.exec(name);
     const proposal = name === 'proposals' || name.startsWith('proposals/');
     const registry = ['registry/search', 'registry/photo', 'registry/upload', 'registry/label'].includes(name);
-    const write = (proposal || name === 'registry/upload') && request.method === 'POST';
+    const xGuard = name === 'x-guard/cases' || name === 'x-guard/approved-posts';
+    const write = (proposal || name === 'registry/upload' || name === 'x-guard/approved-posts') && request.method === 'POST';
     const utterance = /^talos-utterances\/([^/]+)$/.exec(name);
-    const endpoint = registry ? name : name === 'talos-utterances' || utterance ? 'talos-utterances' : proposal ? 'proposals' : ['summary', 'quests', 'records', 'events', 'chronicle', 'defense-cases', 'talos-speech', 'talos-state'].includes(name) ? name : 'unknown';
+    const endpoint = registry || xGuard ? name : name === 'talos-utterances' || utterance ? 'talos-utterances' : proposal ? 'proposals' : ['summary', 'quests', 'records', 'events', 'chronicle', 'defense-cases', 'talos-speech', 'talos-state'].includes(name) ? name : 'unknown';
     const at = this.now();
     try {
       if (url.protocol !== 'https:' || (request.headers.get('x-forwarded-proto') ?? 'https') !== 'https') {
@@ -169,7 +188,11 @@ export class MuseApi {
       const config = await this.store.get<Integration>(configKey);
       if (!config?.value.enabled) return await this.finish(at, endpoint, reply(403, { error: 'integration_disabled' }));
       if (!validKey(request, config.value.digest)) return await this.finish(at, endpoint, reply(401, { error: 'unauthorized' }));
-      if ((proposal || name === 'registry/upload') && !config.value.writeEnabled) {
+      const xEnabled = !!config.value.xRead && !!config.value.xWrite;
+      if (xGuard && (!config.value.xRead || (name === 'x-guard/approved-posts' && !xEnabled))) {
+        return await this.finish(at, endpoint, reply(403, { error: 'x_guard_disabled' }), 0, config);
+      }
+      if ((proposal && !xEnabled || name === 'registry/upload') && !config.value.writeEnabled) {
         return await this.finish(at, endpoint, reply(403, { error: 'integration_write_disabled' }), 0, config);
       }
       if (endpoint === 'talos-speech' || name === 'talos-utterances') {
@@ -186,6 +209,23 @@ export class MuseApi {
         return await this.finish(at, endpoint, reply(400, { error: 'invalid_request' }), 0, config);
       }
       try {
+        if (xGuard) {
+          const service = new XGuard(this.records.store, this.now);
+          if (name === 'x-guard/cases') {
+            const status = url.searchParams.get('status') ?? 'open';
+            if (!['all', 'open'].includes(status)) throw new InvalidQuery();
+            const result = await service.list(status === 'open');
+            return await this.finish(at, endpoint, reply(200, result), result.cases.length, config);
+          }
+          if (!write) throw new InvalidQuery();
+          const text = await request.text();
+          if (Buffer.byteLength(text) > 2048) throw new ProposalError('invalid_payload');
+          let body: unknown;
+          try { body = JSON.parse(text); } catch { throw new ProposalError('invalid_payload'); }
+          const result = await service.register(approval(body), { store: this.store, conditions: [guard(config)], writes: [] });
+          if (!result) throw new Conflict();
+          return await this.finish(at, endpoint, reply(200, result), 1, config);
+        }
         if (registry) {
           if (!config.value.registry || name === 'registry/photo' && !config.value.registryPhotos) {
             return await this.finish(at, endpoint, reply(403, { error: 'registry_disabled' }), 0, config);
@@ -219,7 +259,7 @@ export class MuseApi {
         }
         if (proposal) {
           const proposals = new MuseProposals(this.records, this.store, this.now, guard(config), config.value.digest!,
-            config.value.registry, config.value.writeEnabled);
+            config.value.registry, config.value.writeEnabled, xEnabled);
           const text = write ? await request.text() : '';
           if (Buffer.byteLength(text) > 8192) throw new ProposalError('invalid_payload');
           let body: unknown;
@@ -263,12 +303,12 @@ export class MuseApi {
           const data = await quests(this.records, url.searchParams);
           return await this.finish(at, endpoint, reply(200, data), data.quests.length, config);
         }
-        const data = await events(this.records, url.searchParams, at, config.value.digest!);
+        const data = await events(this.records, url.searchParams, at, config.value.digest!, config.value.xRead);
         return await this.finish(at, endpoint, reply(200, data), data.events.length, config);
       } catch (error) {
         const failure = error instanceof ProposalError ? reply(error.status, { error: error.code }) :
           error instanceof InvalidQuest || error instanceof InvalidEdit || error instanceof RegistrationError ? reply(400, { error: 'invalid_payload' }) :
-          (proposal || registry) && (error instanceof Conflict || error instanceof QuestConflict) ? reply(409, { error: 'proposal_conflict' }) :
+          (proposal || registry || xGuard) && (error instanceof Conflict || error instanceof QuestConflict) ? reply(409, { error: 'proposal_conflict' }) :
           error instanceof InvalidQuery ? reply(400, { error: 'invalid_query' }) :
           error instanceof ExpiredCursor ? reply(410, { error: 'cursor_expired' }) : reply(503, { error: 'unavailable' });
         return await this.finish(at, endpoint, failure, 0, config);

@@ -145,7 +145,7 @@ export async function chronicle(records: Records, params: URLSearchParams) {
   return { entries: rows.map(row => publicEntry(row.value)) };
 }
 
-export async function events(records: Records, params: URLSearchParams, now: number, digest: string) {
+export async function events(records: Records, params: URLSearchParams, now: number, digest: string, xRead = false) {
   const limit = limitOf(params, 100);
   const [config, head] = await Promise.all([records.store.get('CONFIG'), records.store.get<EventHead>(headKey)]);
   if (!config) throw new Conflict();
@@ -163,6 +163,13 @@ export async function events(records: Records, params: URLSearchParams, now: num
   const visible = pending.some(e => e.questId) ? await records.quests.publicCompletedIds() : new Set<string>();
   const page = [];
   for (const item of pending) {
+    if ('caseId' in item) {
+      if (!xRead) continue;
+      const { type, caseId, level, deadline, result, occurredAt, sequence } = item;
+      page.push({ id: cursor(sequence, occurredAt, secret), occurredAt, type, caseId, level, deadline, result });
+      if (page.length === limit) break;
+      continue;
+    }
     if (item.questId && !visible.has(item.questId)) continue;
     if (item.entryId && (await records.store.get<Entry>('THEIA#' + item.entryId))?.value.excluded) continue;
     const { sequence, occurredAt, type, points, pose } = item;

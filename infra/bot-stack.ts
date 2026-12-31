@@ -24,6 +24,9 @@ export class BotStack extends Stack {
     super(scope, id, props);
     const parameter = (name: string, pattern = '^\\d{17,24}$') => new CfnParameter(this, name, { type: 'String', allowedPattern: pattern });
     const owner = parameter('DiscordOwnerId');
+    const xId = new CfnParameter(this, 'XGuardUserId', { type: 'String', default: '', allowedPattern: '^$|^[1-9][0-9]{0,19}$' });
+    const xName = new CfnParameter(this, 'XGuardUsername', { type: 'String', default: '', allowedPattern: '^$|^[A-Za-z0-9_]{1,15}$' });
+    new CfnOutput(this, 'XGuardAccount', { value: Fn.join(':', [xId.valueAsString, xName.valueAsString]), exportName: 'GaaSifyBot-XGuardAccount' });
     const guild = parameter('DiscordGuildId');
     const channel = parameter('DiscordChannelId');
     const app = parameter('DiscordApplicationId');
@@ -45,6 +48,11 @@ export class BotStack extends Stack {
       removalPolicy: RemovalPolicy.RETAIN });
     const openai = makeSecret('OpenAIKey', { apiKey: '' });
     const discord = makeSecret('DiscordToken', { token: '' });
+    const xClient = makeSecret('XGuardClient', { clientId: '', clientSecret: '' });
+    const xTokens = makeSecret('XGuardTokens', {});
+    for (const [name, secret] of Object.entries({ XGuardClient: xClient, XGuardTokens: xTokens })) {
+      new CfnOutput(this, name + 'SecretArn', { value: secret.secretArn, exportName: 'GaaSifyBot-' + name });
+    }
     const shortcut = new secretsmanager.Secret(this, 'ShortcutToken', { generateSecretString: {
       secretStringTemplate: '{}', generateStringKey: 'token', passwordLength: 48, excludePunctuation: true }, removalPolicy: RemovalPolicy.RETAIN });
     const domain = parameter('InboundDomain', '^[a-zA-Z0-9-]+(\\.[a-zA-Z0-9-]+)+$').valueAsString;
@@ -106,6 +114,17 @@ export class BotStack extends Stack {
     discord.grantRead(delivery);
     new events.Rule(this, 'RetryNotifications', { schedule: events.Schedule.rate(Duration.minutes(1)),
       targets: [new targets.LambdaFunction(delivery)] });
+    const guard = fn('XGuard', 'xGuard', { X_CLIENT_ARN: xClient.secretArn, X_TOKENS_ARN: xTokens.secretArn,
+      X_USER_ID: xId.valueAsString, X_USERNAME: xName.valueAsString,
+      OPENAI_SECRET_ARN: openai.secretArn, DISCORD_SECRET_ARN: discord.secretArn }, 50);
+    for (const secret of [openai, discord, xClient, xTokens]) secret.grantRead(guard);
+    guard.addToRolePolicy(new iam.PolicyStatement({ actions: ['secretsmanager:PutSecretValue'], resources: [xTokens.secretArn] }));
+    guard.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['dynamodb:GetItem', 'dynamodb:Query', 'dynamodb:ConditionCheckItem', 'dynamodb:PutItem', 'dynamodb:DeleteItem'],
+      resources: [table.tableArn], conditions: { 'ForAllValues:StringEquals': { 'dynamodb:LeadingKeys': [owner.valueAsString] } },
+    }));
+    new events.Rule(this, 'CheckXGuard', { schedule: events.Schedule.rate(Duration.minutes(1)),
+      targets: [new targets.LambdaFunction(guard, { retryAttempts: 0 })] });
     table.grantReadWriteData(worker); openai.grantRead(worker); discord.grantRead(worker);
     worker.addEventSource(new sources.SqsEventSource(queue, { batchSize: 1, maxConcurrency: 2, reportBatchItemFailures: true }));
     const control = fn('Control', 'worker', { DISCORD_SECRET_ARN: discord.secretArn, OPENAI_SECRET_ARN: openai.secretArn }, 60);

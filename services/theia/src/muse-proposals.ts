@@ -3,6 +3,7 @@ import type { BotStore, Condition, RecordValue, StoreChange } from '@gaasify/por
 import type { DefenseCase } from '../../bot/src/defense.js';
 import { publicRecord } from './muse-records.js';
 import { checkExpenseUpdate } from './muse-expense.js';
+import { decisionPreview } from './x-muse.js';
 import { Conflict } from './history.js';
 import type { Records } from './history.js';
 import { apply, parseProposal, plan, ProposalError, uuid } from './muse-plan.js';
@@ -24,7 +25,8 @@ type Receipt = {
 };
 type View = Pick<Receipt, 'proposalId' | 'type' | 'expiresAt'> & {
   status: Receipt['status'] | 'expired';
-  preview?: Exclude<Plan, { type: 'registry_delete' | 'registry_container_delete' }>['preview'] |
+  preview?: Exclude<Plan, { type: 'registry_delete' | 'registry_container_delete' | 'x_guard_decision' }>['preview'] |
+    Awaited<ReturnType<typeof decisionPreview>> |
     Awaited<ReturnType<Registry['deletion'] | Registry['boxDeletion']>>['preview'];
   result?: ProposalResult;
   decision?: { status: string; points?: number };
@@ -34,7 +36,7 @@ type Action = 'get' | 'confirm' | 'reject';
 export class MuseProposals {
   constructor(private readonly records: Records, private readonly store: BotStore,
     private readonly now: () => number, private readonly guard: Condition, private readonly digest: string,
-    private readonly registryEnabled = false, private readonly writeEnabled = false) {}
+    private readonly registryEnabled = false, private readonly writeEnabled = false, private readonly xEnabled = false) {}
 
   private audit(receipt: Receipt, result: string) {
     const { proposalId, type } = receipt;
@@ -44,6 +46,8 @@ export class MuseProposals {
   private async find(id: string) {
     const row = await this.store.get<Receipt>(receiptKey(id));
     if (!row || row.value.digest !== this.digest) throw new ProposalError('proposal_not_found', 404);
+    if (row.value.type === 'x_guard_decision' && !this.xEnabled) throw new ProposalError('x_guard_disabled', 403);
+    if (row.value.type !== 'x_guard_decision' && !this.writeEnabled) throw new ProposalError('integration_write_disabled', 403);
     if (row.value.type.startsWith('registry_') && !this.registryEnabled) throw new ProposalError('registry_disabled', 403);
     if (row.value.type.startsWith('registry_') && row.value.type.endsWith('_delete') && !this.writeEnabled) throw new ProposalError('integration_write_disabled', 403);
     return row;
@@ -70,6 +74,11 @@ export class MuseProposals {
             ((await registry.config()).value.clearedAt ?? 0) !== draft.value.epoch) throw new Conflict();
         if (expiresAt <= this.now()) return { ...common, status: 'expired' };
         return { ...common, status, preview: current.preview };
+      }
+      if (draft.value.type === 'x_guard_decision') {
+        const preview = await decisionPreview(this.records.store, draft.value, this.now());
+        if (expiresAt <= this.now()) return { ...common, status: 'expired' };
+        return { ...common, status, preview };
       }
       if (draft.value.type === 'expense_update') {
         await checkExpenseUpdate(this.records, draft.value);
@@ -105,11 +114,13 @@ export class MuseProposals {
 
   async create(raw: unknown) {
     const input = parseProposal(raw);
+    if (input.type === 'x_guard_decision' && !this.xEnabled) throw new ProposalError('x_guard_disabled', 403);
+    if (input.type !== 'x_guard_decision' && !this.writeEnabled) throw new ProposalError('integration_write_disabled', 403);
     if (input.type.startsWith('registry_') && !this.registryEnabled) throw new ProposalError('registry_disabled', 403);
     if (input.type.startsWith('registry_') && input.type.endsWith('_delete') && !this.writeEnabled) throw new ProposalError('integration_write_disabled', 403);
     const clientKey = 'MUSE#CLIENT#' + hash(this.digest + ':' + input.id);
     const existing = await this.store.get<{ proposalId: string; target?: string }>(clientKey);
-    const target = input.type === 'expense_update' ? hash(JSON.stringify(input.payload)) :
+    const target = input.type === 'x_guard_decision' || input.type === 'expense_update' ? hash(JSON.stringify(input.payload)) :
       input.type === 'registry_delete' ? hash(input.payload.itemId) :
       input.type === 'registry_container_delete' ? hash(input.payload.container) : undefined;
     if (existing) {
@@ -127,7 +138,7 @@ export class MuseProposals {
       { key: draftKey(proposalId), value: draft, ttl: Math.ceil(expiresAt / 1000) }, this.audit(receipt, 'created'),
     ]);
     if (saved) {
-      if (draft.type === 'registry_delete' || draft.type === 'registry_container_delete') return this.view(await this.find(proposalId));
+      if (draft.type === 'x_guard_decision' || draft.type === 'registry_delete' || draft.type === 'registry_container_delete') return this.view(await this.find(proposalId));
       return { proposalId, type: input.type, expiresAt, status: 'pending', preview: draft.preview };
     }
     const replay = await this.store.get<{ proposalId: string; target?: string }>(clientKey);

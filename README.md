@@ -48,7 +48,8 @@ GaaSify Olympusは、[GaaSの教義](https://github.com/rayofhopejp/GaaS)に基�
 | 記録の編集・病院レポート・メモリ | [Theia](docs/theia.md) · [運動応援](docs/workout.md) · [加護と試練](docs/quests.md) |
 | 環境構築・デプロイ・停止 | [セットアップ](docs/setup.md) · [費用](docs/costs.md) · [iPhoneショートカット](docs/shortcuts.md) |
 | Museに検索・登録・編集を頼む | [設定と権限](docs/muse.md#本人の設定) · [登録簿の操作](docs/muse.md#コンテナ登録簿) · [支出の編集と除外](docs/muse.md#既存の支出を編集する) |
-| APIを実装する | [Muse API 1.10.0](docs/muse.openapi.yaml) · [Talos API](docs/talos.openapi.yaml) · [日誌API](docs/chronicle.openapi.yaml) |
+| Xの投稿を確認する | [X投稿ガード](docs/x-guard.md) · [Museでの申し開きと保持](docs/muse.md#x投稿ガード) |
+| APIを実装する | [Muse API 1.11.0](docs/muse.openapi.yaml) · [Talos API](docs/talos.openapi.yaml) · [日誌API](docs/chronicle.openapi.yaml) |
 | Talosの画面・発話を試す | [シミュレーター](docs/talos.md) · [音声合成](docs/speech.md) |
 | Talos実機を用意する | [PlatformIO版](firmware/talos/README.md) · [Muse Gadget版](firmware/talos-muse/README.md) |
 | 開発する | [構成と正本](docs/architecture.md) · [開発方針](AGENTS.md) · [神の日誌](docs/chronicle.md) |

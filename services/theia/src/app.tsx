@@ -69,6 +69,9 @@ function App() {
   }
   useEffect(() => { void api('history'); }, []);
   useEffect(() => {
+    if (data?.owner && location.hash.startsWith('#x-guard-')) void api('settings');
+  }, [data?.owner]);
+  useEffect(() => {
     if (!data) return;
     const hide = () => setData(undefined);
     window.addEventListener('pagehide', hide);

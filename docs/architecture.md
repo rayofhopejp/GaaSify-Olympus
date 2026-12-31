@@ -10,6 +10,7 @@
 | Theiaの権限・記録 | [認証とAPI](../services/theia/src/api.ts) · [履歴と訂正](../services/theia/src/history.ts) · [集計](../services/theia/src/model.ts) |
 | [コンテナ登録簿](registry.md) | [記録と検索](../services/theia/src/registry.ts) · [画像と入力検証](../services/theia/src/registry-data.ts) · [生成](../services/theia/src/registry-captions.ts) · [Muse](../services/theia/src/registry-muse.ts) · [設計判断](adr/0029-registry.md) |
 | 外部連携 | [Muse](../services/theia/src/muse.ts) · [公開項目](../services/theia/src/muse-records.ts) · [提案](../services/theia/src/muse-proposals.ts) · [日誌](../services/theia/src/chronicle.ts) |
+| [X投稿ガード](x-guard.md) | [取得とOAuth](../services/bot/src/x-client.ts) · [判定](../services/bot/src/x-risk.ts) · [案件と承認](../services/bot/src/x-guard.ts) · [定期処理](../services/bot/src/x-worker.ts) · [設定](../services/theia/src/x-settings.ts) · [Muse](../services/theia/src/x-muse.ts) · [設計判断](adr/0030-x-guard.md) |
 | Talos | [端末認証](../services/talos/src/api.ts) · [発話キュー](../services/talos/src/muse-speech.ts) · [音声合成](../services/speech/src/tts.ts) |
 
 SESから暗号化S3に原文を保存し、SQSには受信IDと時刻を送ります。Discordの操作は別キューで処理します。DynamoDBの条件付き更新で記録と通知待ちを同時に確定し、外部への配信は後から行います。停止前の通知は世代番号で無効にします。

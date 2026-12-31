@@ -19,6 +19,8 @@ import { publicText } from './muse-records.js';
 import { registryInput, registryPlan, registryApply } from './registry-muse.js';
 import type { RegistryResult } from './registry-muse.js';
 import { Registry } from './registry.js';
+import { applyDecision, parseDecision, planDecision } from './x-muse.js';
+import type { Decision } from '../../bot/src/x-guard.js';
 export { ProposalError, uuid };
 
 export function parseProposal(raw: unknown) {
@@ -33,6 +35,7 @@ export function parseProposal(raw: unknown) {
     case 'registry_pending':
     case 'registry_feedback': return registryInput(type, id, payload);
     case 'expense_record': return { id, type, payload: parseExpense(payload) } as const;
+    case 'x_guard_decision': return { id, type, payload: parseDecision(payload) } as const;
     case 'expense_update': return { id, type, payload: parseExpenseUpdate(payload) } as const;
     case 'quest_create': {
       const p = object(payload, ['title', 'kind', 'parentId', 'dueDate', 'xp', 'recurrence']);
@@ -78,7 +81,7 @@ export function parseProposal(raw: unknown) {
 
 type Input = ReturnType<typeof parseProposal>;
 export type ProposalType = Input['type'];
-type Result = RegistryResult | ExpenseResult | { questId: string; xp?: number; blessing?: string; deleted?: true } |
+type Result = RegistryResult | ExpenseResult | { caseId: string; action: Decision } | { questId: string; xp?: number; blessing?: string; deleted?: true } |
   { recordId: string; caseId?: string; kcal?: number; blessing?: number } |
   { caseId: string; accepted: true; mode: 'late' | 'judgment' };
 export type ProposalResult = Result;
@@ -88,6 +91,7 @@ export async function plan(records: Records, input: Input, operation: string, no
   if (input.type === 'registry_container_delete' || input.type === 'registry_delete' || input.type === 'registry_create' || input.type === 'registry_import' || input.type === 'registry_feedback' || input.type === 'registry_pending') {
     return registryPlan(new Registry(records.store, () => now), access, input);
   }
+  if (input.type === 'x_guard_decision') return planDecision(records.store, input.payload, now);
   if (input.type === 'expense_update') return planExpenseUpdate(records, input.payload);
   const bot = new MailBot(records.store, { now: () => now });
   const { value: config, revision } = await bot.configRecord();
@@ -179,6 +183,7 @@ export async function apply(records: Records, draft: Plan, operation: string, no
     return registryApply(new Registry(records.store, now), access, draft, approve);
   }
   if (draft.type === 'expense_record') return applyExpense(records, draft, now, approve);
+  if (draft.type === 'x_guard_decision') return applyDecision(records.store, draft, now, approve);
   if (draft.type === 'expense_update') return applyExpenseUpdate(records, draft, operation, approve);
   if (draft.type === 'quest_delete') {
     await records.quests.change(draft.request, result => approve({ questId: result.id, deleted: true }));
